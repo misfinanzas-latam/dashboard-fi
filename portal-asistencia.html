@@ -2459,7 +2459,7 @@ function paVerifyPin() {
           if (errEl) errEl.textContent = '';
           PA.pinInput = ''; paPinUpdate();
           paToast('📱 Dispositivo vinculado correctamente.');
-          paAfterAuth();
+          _paTrasPinCorrecto();
         }).catch(function(e){
           if (errEl) errEl.textContent = 'Error al vincular dispositivo: ' + e.message;
         });
@@ -2472,7 +2472,7 @@ function paVerifyPin() {
           if (errEl) errEl.textContent = '';
           PA.pinInput = ''; paPinUpdate();
           paToast('📱 Dispositivo vinculado correctamente.');
-          paAfterAuth();
+          _paTrasPinCorrecto();
         }).catch(function(e){
           if (errEl) errEl.textContent = 'Error al vincular dispositivo: ' + e.message;
         });
@@ -2492,7 +2492,7 @@ function paVerifyPin() {
   // ✅ PIN correcto + dispositivo correcto
   if (errEl) errEl.textContent = '';
   PA.pinInput = ''; paPinUpdate();
-  paAfterAuth();
+  _paTrasPinCorrecto();
 }
 
 // ══════════════════════════════════════════════════════
@@ -10997,20 +10997,83 @@ function paForzarUpdateEmp(empId) {
 }
 
 
+
+// ════════════════════════════════════════════════════════════════════
+//  PIN INICIAL → PIN PERSONAL (v2026-11-29)
+//  · pinInicial:true = PIN compartido o temporal que dio el admin.
+//  · Al entrar con él (PIN correcto + teléfono vinculado) el sistema genera un
+//    PIN personal de 4 dígitos, distinto al de los demás, se lo muestra SOLO al
+//    empleado una vez y lo guarda. El PIN anterior deja de servir.
+//  · Al desvincular un teléfono, el sistema genera un PIN temporal nuevo que
+//    solo ve el admin (para dárselo) y vuelve a pinInicial:true.
+// ════════════════════════════════════════════════════════════════════
+function _paPinsEnUso() {
+  var usados = {};
+  Object.keys(PA._horasMap || {}).forEach(function(k){ var p = (PA._horasMap[k] || {}).pin; if (p) usados[String(p)] = 1; });
+  (PA.empleados || []).forEach(function(e){ if (e.pin) usados[String(e.pin)] = 1; });
+  return usados;
+}
+function _paGenerarPinUnico(evitar) {
+  var usados = _paPinsEnUso(); if (evitar) usados[String(evitar)] = 1;
+  var pin, n = 0;
+  do {
+    var a = new Uint32Array(1); (window.crypto || window.msCrypto).getRandomValues(a);
+    pin = String(a[0] % 10000).padStart(4, '0'); n++;
+  } while ((usados[pin] || /^(\d)\1{3}$/.test(pin) || pin === '1234' || pin === '4321') && n < 300);
+  return pin;
+}
+function _paGuardarPinEmpleado(empId, pin, extra) {
+  return paDb.collection('paPins').where('empresa','==',PA.empresa).where('empleadoId','==',empId).get().then(function(snap){
+    var b = paDb.batch();
+    snap.forEach(function(d){ b.update(d.ref, Object.assign({ pin: pin }, extra || {})); });
+    return b.commit();
+  }).then(function(){
+    var pd = (PA._horasMap || {})[empId]; if (pd) Object.assign(pd, { pin: pin }, extra || {});
+    var emp = (PA.empleados || []).find(function(e){ return e.id === empId; }); if (emp) emp.pin = pin;
+    if (PA.empleado && PA.empleado.id === empId) PA.empleado.pin = pin;
+  });
+}
+function _paMostrarPinModal(titulo, pin, texto, onOk) {
+  var ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+  ov.innerHTML = '<div style="background:var(--surface,#161b22);color:var(--text,#e6edf3);border-radius:16px;max-width:360px;width:100%;padding:24px;text-align:center;font-family:inherit">'
+    + '<div style="font-size:15px;font-weight:700;margin-bottom:10px"></div>'
+    + '<div style="font-size:44px;font-weight:800;letter-spacing:10px;margin:14px 0;color:#2ea043"></div>'
+    + '<div style="font-size:13px;line-height:1.45;color:var(--muted,#8b949e);margin-bottom:18px"></div>'
+    + '<button type="button" style="width:100%;padding:13px;background:#2ea043;color:#fff;border:none;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">Ya lo anoté</button></div>';
+  var c = ov.firstChild.children;
+  c[0].textContent = titulo; c[1].textContent = pin; c[2].textContent = texto;
+  c[3].onclick = function(){ ov.remove(); if (onOk) onOk(); };
+  document.body.appendChild(ov);
+}
+// Se llama en lugar de paAfterAuth() tras un PIN correcto
+function _paTrasPinCorrecto() {
+  var emp = PA.empleado, pd = emp && (PA._horasMap || {})[emp.id];
+  if (!emp || !pd || !pd.pinInicial) { paAfterAuth(); return; }
+  var nuevo = _paGenerarPinUnico(pd.pin);
+  _paGuardarPinEmpleado(emp.id, nuevo, { pinInicial: false, pinPersonalTs: Date.now() }).then(function(){
+    _paMostrarPinModal('Tu PIN personal', nuevo,
+      'Desde ahora entra con este PIN. Solo tú lo tienes: anótalo y no lo compartas. El PIN que te dieron ya no funciona.',
+      paAfterAuth);
+  }).catch(function(e){ console.warn('[PIN personal]', e.message); paAfterAuth(); });
+}
+
 function paDesvinculDispositivo(empId) {
 
-  paConfirm('¿Desvincular el dispositivo de este empleado? La próxima vez que inicie sesión con su PIN, el nuevo teléfono quedará vinculado automáticamente.', function(){
+  paConfirm('¿Desvincular el dispositivo de este empleado? Se le asignará un PIN temporal nuevo que solo tú verás para dárselo.', function(){
 
   var docId = PA._pinsDocMap && PA._pinsDocMap[empId];
   if (!docId) { paToast('No se encontró registro del empleado', true); return; }
-  paDb.collection('paPins').doc(docId).update({ deviceId: null, deviceVinculado: null })
+  var _pinTemp = _paGenerarPinUnico();
+  paDb.collection('paPins').doc(docId).update({ deviceId: null, deviceVinculado: null, deviceOrigin: null })
+    .then(function() { return _paGuardarPinEmpleado(empId, _pinTemp, { pinInicial: true, pinTemporalTs: Date.now(), pinTemporalPor: _paQuien() }); })
     .then(function() {
-      // Update local cache
       var emp = PA.empleados.find(function(e){ return e.id===empId; });
       if (emp) emp.deviceId = null;
       if (PA._deviceMap) PA._deviceMap[empId] = null;
-      paToast('✓ Dispositivo desvinculado. El empleado puede vincular uno nuevo.');
-      paAdminTab('emps');
+      _paMostrarPinModal('PIN temporal de ' + (emp ? emp.nombre : 'el empleado'), _pinTemp,
+        'Dáselo tú al empleado. Con este PIN vinculará su nuevo teléfono y, al entrar, el sistema le dará su propio PIN personal.',
+        function(){ paAdminTab('emps'); });
     })
     .catch(function(e){ paToast('Error: '+e.message, true); });
   });
@@ -12338,7 +12401,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-E';
+var PA_VERSION = 'v2026-11-29-F';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
