@@ -20,7 +20,7 @@
   <meta name="theme-color" content="#0d1117">
 <title>Portal Asistencia — FISDC</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#FFF8F0;
@@ -556,6 +556,43 @@ select[style*="border:1px solid var(--border)"]{
 .capture-btn{ box-shadow:var(--neu-out),0 4px 20px rgba(46,160,67,.4); }
 .portal-header{ box-shadow:0 6px 22px rgba(204,0,0,.4),inset 0 1px 0 rgba(255,255,255,.25); }
 
+</style>
+
+<style id="lookMisFinanzas">
+/* ══ Look 2026-11 (estilo "Mis Finanzas", cambio suave) ══════════════
+   Misma distribución y mismos colores de acción (rojo / verde) para que
+   nadie se pierda; cambia el fondo a un gris cálido claro, tarjetas
+   blancas con sombra suave, letra Hanken Grotesk y relieve más ligero. */
+:root{
+  --bg:#F4F4F0;
+  --surface:#FFFFFF;
+  --surface2:#EFEFEA;
+  --border:#E2E2DC;
+  --text:#141414;
+  --muted:#62625D;
+  --accent:#CC0000;
+  --accent2:#16834A;
+  --warn:#B45309;
+  --red:#B3261E;
+  --radius:16px;
+  --mf-sh:0 1px 2px rgba(0,0,0,.05),0 6px 18px rgba(0,0,0,.07);
+  --mf-y:#FFE600;
+  /* relieve más ligero que el anterior */
+  --neu-light:rgba(255,255,255,.9);
+  --neu-dark:rgba(20,20,20,.10);
+  --neu-out-sm:0 1px 2px rgba(0,0,0,.06),0 3px 10px rgba(0,0,0,.06);
+  --neu-out:0 2px 4px rgba(0,0,0,.07),0 10px 24px rgba(0,0,0,.08);
+  --neu-out-lg:0 4px 8px rgba(0,0,0,.08),0 18px 40px rgba(0,0,0,.10);
+  --neu-in-sm:inset 0 2px 5px rgba(0,0,0,.10);
+  --neu-in:inset 0 3px 8px rgba(0,0,0,.12);
+}
+html,body{font-family:'Hanken Grotesk',system-ui,sans-serif;background:var(--bg);color:var(--text)}
+input,select,textarea,button{font-family:inherit}
+#scLanding{background:var(--bg)!important}
+/* tarjetas y bloques blancos con sombra suave */
+.card,.pa-card,.emp-card,.stat-card,.dash-card{background:var(--surface);border-color:var(--border)!important;box-shadow:var(--mf-sh);border-radius:var(--radius)}
+/* foco visible en amarillo, como Mis Finanzas */
+input:focus,select:focus,textarea:focus{outline:none;border-color:#141414!important;box-shadow:0 0 0 3px rgba(255,230,0,.55)!important}
 </style>
 </head>
 <body>
@@ -12019,7 +12056,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-I';
+var PA_VERSION = 'v2026-11-29-J';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
