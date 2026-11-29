@@ -1015,7 +1015,32 @@ select[style*="border:1px solid var(--border)"]{
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="uso-monitor.js?v=6"></script>
-<script>window.UsoMonitorEsAdmin=function(){ return !!document.getElementById('paAdminPanel'); };</script>
+<script>
+// ── Importar datos del teléfono traídos desde la dirección anterior (#mig=…) ──
+// (wvillanuevau.github.io → misfinanzas-latam.github.io, nov-2026). El vínculo del
+// dispositivo viene de la dirección vieja, que es el que está registrado en paPins.
+(function(){
+  try {
+    var h = location.hash || '';
+    if (h.indexOf('#mig=') !== 0) return;
+    var d = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(h.slice(5))))));
+    Object.keys(d || {}).forEach(function(k){
+      var v = d[k];
+      if (k === 'pa_device_id' || k.indexOf('pa_deviceId_') === 0) { localStorage.setItem(k, v); return; }
+      if (k === 'pa_marc_pendientes') {
+        var a = []; try { a = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch(e){}
+        var b = []; try { b = JSON.parse(v || '[]') || []; } catch(e){}
+        var vistos = {}; a.forEach(function(x){ if (x && x.folio) vistos[x.folio] = 1; });
+        b.forEach(function(x){ if (x && x.folio && !vistos[x.folio]) a.push(x); });
+        localStorage.setItem(k, JSON.stringify(a)); return;
+      }
+      if (localStorage.getItem(k) == null) localStorage.setItem(k, v);
+    });
+    localStorage.setItem('pa_migrado_desde', 'wvillanuevau.github.io ' + new Date().toISOString());
+  } catch(e) { console.warn('[Migración]', e && e.message); }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
+})();
+window.UsoMonitorEsAdmin=function(){ return !!document.getElementById('paAdminPanel'); };</script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js"></script>
 <script>
@@ -11971,7 +11996,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-G';
+var PA_VERSION = 'v2026-11-29-H';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
