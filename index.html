@@ -1996,7 +1996,7 @@ th{ box-shadow:var(--nf-in-sm); }
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-11-26-B'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-11-29-A'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -9054,7 +9054,7 @@ function modalEnviarNotif(){
     +'</select></div>'
     +'<div class="fg"><label>Título *</label><input id="notifTitulo" placeholder="Ej: Recordatorio importante" style="width:100%"></div>'
     +'<div class="fg"><label>Mensaje *</label><textarea id="notifCuerpo" rows="3" placeholder="Texto de la notificación..." style="width:100%;resize:none"></textarea></div>'
-    +'<div class="fg"><label>URL al tocar (opcional)</label><input id="notifUrl" placeholder="https://wvillanuevau.github.io/dashboard-fi/" style="width:100%"></div>'
+    +'<div class="fg"><label>URL al tocar (opcional)</label><input id="notifUrl" placeholder="https://misfinanzas-latam.github.io/dashboard-fi/" style="width:100%"></div>'
     +'<div id="notifStatus" style="font-size:12px;color:var(--muted);min-height:20px;margin-top:8px"></div>'
     +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">'
     +'<button class="btn btn-secondary" onclick="closeModal(\'modalGenerico\')">Cancelar</button>'
@@ -9066,7 +9066,7 @@ function modalEnviarNotif(){
 async function enviarNotifFCM(){
   var titulo   = (document.getElementById('notifTitulo')||{}).value||'';
   var cuerpo   = (document.getElementById('notifCuerpo')||{}).value||'';
-  var url      = (document.getElementById('notifUrl')||{}).value||'https://wvillanuevau.github.io/dashboard-fi/';
+  var url      = (document.getElementById('notifUrl')||{}).value||'https://misfinanzas-latam.github.io/dashboard-fi/';
   var dest     = (document.getElementById('notifDest')||{}).value||'todos';
   var statusEl = document.getElementById('notifStatus');
   if(!titulo){toast('Ingresa un título',true);return;}
@@ -9096,7 +9096,7 @@ async function enviarNotifFCM(){
           headers:{'Content-Type':'application/json','Authorization':'key='+serverKey},
           body:JSON.stringify({
             to:tokens[i],
-            notification:{title:titulo,body:cuerpo,icon:'https://wvillanuevau.github.io/dashboard-fi/icon-192.png',click_action:url},
+            notification:{title:titulo,body:cuerpo,icon:'https://misfinanzas-latam.github.io/dashboard-fi/icon-192.png',click_action:url},
             data:{url:url}
           })
         });

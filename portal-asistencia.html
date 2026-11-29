@@ -1246,6 +1246,28 @@ var PA_FERIADOS_SV = [
   '08-03','08-04','08-05','08-06',
 ];
 
+
+// ── Cambio de dominio (nov-2026: wvillanuevau.github.io → misfinanzas-latam.github.io) ──
+// El ID de dispositivo vive en el almacenamiento del navegador, que es propio de
+// cada dominio: en el dominio nuevo cada teléfono recibe un ID nuevo y quedaría
+// "vinculado a otro dispositivo". Si el vínculo guardado se hizo en OTRO dominio
+// (o antes de registrar el dominio), se vuelve a vincular UNA vez, automáticamente,
+// tras el PIN correcto, y se deja constancia en paPins.
+function _paVinculoDeOtroDominio(empId) {
+  var pd = (PA._horasMap || {})[empId] || {};
+  return !!(pd.deviceId && pd.deviceOrigin !== window.location.origin);
+}
+function _paRevincularPorDominio(emp, thisDevice) {
+  var docId = PA._pinsDocMap && PA._pinsDocMap[emp.id];
+  var pd = (PA._horasMap || {})[emp.id] || {};
+  var upd = { deviceId: thisDevice, deviceOrigin: window.location.origin, deviceVinculado: new Date().toISOString(),
+              relinkCambioDominio: Date.now(), deviceIdAnterior: pd.deviceId || emp.deviceId || null };
+  emp.deviceId = thisDevice; pd.deviceId = thisDevice; pd.deviceOrigin = window.location.origin;
+  if (PA._deviceMap) PA._deviceMap[emp.id] = thisDevice;
+  if (docId) paDb.collection('paPins').doc(docId).update(upd).catch(function(e){ console.warn('[Relink dominio]', e.message); });
+  console.log('[Relink dominio] ' + emp.nombre + ' re-vinculado en ' + window.location.origin);
+}
+
 // ── Device ID permanente en localStorage ───────────────────────
 (function(){
   var k = 'pa_device_id';
@@ -2431,7 +2453,7 @@ function paVerifyPin() {
     // Primera vez: vincular este dispositivo automáticamente
     var docId = PA._pinsDocMap && PA._pinsDocMap[PA.empleado.id];
     if (docId) {
-      paDb.collection('paPins').doc(docId).update({ deviceId: thisDevice, deviceVinculado: new Date().toISOString() })
+      paDb.collection('paPins').doc(docId).update({ deviceId: thisDevice, deviceOrigin: window.location.origin, deviceVinculado: new Date().toISOString() })
         .then(function(){
           PA.empleado.deviceId = thisDevice;
           if (errEl) errEl.textContent = '';
@@ -2458,6 +2480,9 @@ function paVerifyPin() {
     return;
   }
   // Dispositivo ya vinculado — verificar que sea el mismo
+  if (storedDevice !== thisDevice && _paVinculoDeOtroDominio(PA.empleado.id)) {
+    _paRevincularPorDominio(PA.empleado, thisDevice); storedDevice = thisDevice;
+  }
   if (storedDevice !== thisDevice) {
     if (errEl) errEl.textContent = '❌ Este empleado ya está vinculado a otro dispositivo. Contacta al administrador para desvincular.';
     PA.pinInput = ''; paPinUpdate();
@@ -2782,6 +2807,10 @@ function paAfterAuth() {
       .catch(function(e){ console.warn('[paPins repair]', e.message); });
   }
 
+  // Vínculo hecho en el dominio anterior: re-vincular una vez (ver _paVinculoDeOtroDominio)
+  if (storedDevice && thisDevice && storedDevice !== thisDevice && _paVinculoDeOtroDominio(emp.id)) {
+    _paRevincularPorDominio(emp, thisDevice); storedDevice = thisDevice;
+  }
   // BLOQUEO: dispositivo diferente al vinculado
   if (storedDevice && thisDevice && storedDevice !== thisDevice) {
     PA.empleado = null;
@@ -2794,7 +2823,7 @@ function paAfterAuth() {
 
   // VINCULACION: primer login en este dispositivo
   if (thisDevice && !storedDevice) {
-    var bindData = { deviceId: thisDevice, deviceVinculado: new Date().toISOString() };
+    var bindData = { deviceId: thisDevice, deviceOrigin: window.location.origin, deviceVinculado: new Date().toISOString() };
     if (bindDocId) {
       // Actualiza deviceId en paPins existente
       var _bindUpd = Object.assign({}, bindData, { lastVersion: PA_VERSION, lastSeen: Date.now(), empleadoId: emp.id, empresa: PA.empresa });
@@ -2808,7 +2837,7 @@ function paAfterAuth() {
       // Crea nuevo doc paPins con lastVersion incluida desde el inicio
       paDb.collection('paPins').add({
         empresa: PA.empresa, empleadoId: emp.id, pin: emp.pin || '',
-        deviceId: thisDevice, deviceVinculado: new Date().toISOString(),
+        deviceId: thisDevice, deviceOrigin: window.location.origin, deviceVinculado: new Date().toISOString(),
         lastVersion: PA_VERSION, lastSeen: Date.now()
       }).then(function(ref) {
         emp.deviceId = thisDevice;
@@ -12307,7 +12336,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-C';
+var PA_VERSION = 'v2026-11-29-D';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
