@@ -3419,8 +3419,11 @@ function _cargarIncapacidades() {
 // ════════════════════════════════════════════════════════════════════
 //  MOTOR DE HORAS EXTRA (v2026-11-29) — reglas acordadas con Ing. Villanueva
 //  · Franjas: DIURNA 06:00–19:00 · NOCTURNA 19:00–06:00 (Código de Trabajo).
-//  · Entrada: hasta 60 min antes del horario → se toma la hora del horario
-//    (7:xx → 08:00); 6:00–6:59 se respeta; antes de 06:00 → hora del horario.
+//  · Entrada: se usa la hora de entrada del HORARIO INDIVIDUAL del empleado.
+//    Llegar hasta 30 min antes (ej. 7:30–8:00 si entra a las 8:00) se toma
+//    como la hora del horario: 0 HE. Si llega MÁS de 30 min antes, ese tiempo
+//    temprano NO se suma solo: se crea una HE aparte "llegada temprana" que el
+//    administrador aprueba o rechaza (él decide si se paga).
 //  · Las extras empiezan en: entrada + jornada del horario (incluye 1h de
 //    almuerzo entre semana) + exceso de almuerzo real sobre 1h.
 //    Sábado (jornada corta): +1h de almuerzo solo si sale después de 15:00.
@@ -3529,11 +3532,13 @@ function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverri
     if (!hIni || !hFin) return cero({ sinHorario: true });
     ini = hm(hIni); fin = hm(hFin);
     if (fin <= ini) return cero({ horarioInvalido: true });
-    var eAdj = minE;
+    var eAdj = minE, tempD = 0, tempN = 0;
     if (minE < ini) {
-      if (minE >= ini - 60) eAdj = ini;            // 7:xx → 08:00
-      else if (minE >= 6 * 60) eAdj = minE;        // 6:00–6:59 se respeta
-      else { eAdj = ini; entradaAntes6 = true; }   // antes de 06:00
+      eAdj = ini;                                   // la jornada empieza a su hora de horario
+      if (ini - minE > 30) {                        // más de 30 min antes: lo decide el admin
+        var _tp = _heSplitMin(minE, ini); tempD = _tp.d; tempN = _tp.n;
+        entradaAntes6 = minE < 6 * 60;
+      }
     }
     retraso = minE > ini ? minE - ini : 0;
     var jornada = fin - ini;                         // incluye 1h de almuerzo entre semana
@@ -3541,7 +3546,9 @@ function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverri
     inicioExtra = eAdj + jornada + extraAlm;
   }
 
+  if (typeof tempD === 'undefined') { var tempD = 0, tempN = 0; }
   if (minS <= inicioExtra) return cero({ minutosRetraso: retraso, esNoProgramado: esNoProg, entradaAntes6: entradaAntes6,
+    minTempranoD: tempD, minTempranoN: tempN,
     descuentoDiaCompleto: retraso >= 180, descuentoJornada: retraso >= 120 && retraso < 180 });
 
   var sp = _heSplitMin(inicioExtra, minS);
@@ -3553,6 +3560,7 @@ function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverri
     total:    (sp.d + sp.n) / 60,
     minDiurna: sp.d, minNocturna: sp.n, minCena: cena,
     inicioExtraMin: inicioExtra,
+    minTempranoD: tempD, minTempranoN: tempN,   // llegada temprana (> 30 min): HE aparte, decide el admin
     esSabado: esSabado, esDomingo: esDomingo, esTurno: !!refOverride || !!_deTurno,
     deTurnoFinde: !!_deTurno, domingoSinTurno: _domSinTurno,
     esNoProgramado: esNoProg, entradaAntes6: entradaAntes6,
@@ -3937,7 +3945,8 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
       }).catch(function(e){ console.warn('[AP Tardanza check]', e.message); });
     }
 
-    if (calc.total <= 0) { if (callback) callback(null); return; } // sin horas extra
+    var _minTemp = (calc.minTempranoD || 0) + (calc.minTempranoN || 0);
+    if (calc.total <= 0 && _minTemp <= 0) { if (callback) callback(null); return; } // sin horas extra
 
     // Horas reales de entrada y salida — para que el admin las vea en la
     // tarjeta al aprobar, sin tener que abrir la evidencia
@@ -3952,7 +3961,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
     if (calc.minCena) _descBase += ' · −' + calc.minCena + ' min de cena';
     if (calc.deTurnoFinde) _descBase += ' · 🔁 de turno de fin de semana';
     if (calc.domingoSinTurno) _descBase += ' · ⚠️ DOMINGO SIN TURNO ASIGNADO — se contó la jornada completa; si estaba de turno, asígnalo en Config → Turno de fin de semana';
-    if (calc.entradaAntes6) _descBase += ' · ⚠️ entrada antes de 06:00 tomada como hora de horario';
+
     // Si el día estaba marcado como NO laborable en el horario del
     // empleado, la jornada COMPLETA se contó como extra — eso puede ser
     // correcto (trabajó su día libre) o un error de configuración del
@@ -3989,6 +3998,21 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
       });
     }
 
+    // Llegada temprana de más de 30 min: HE aparte, pendiente, que el admin decide
+    if (_minTemp > 0) {
+      var _descT = '⏰ Llegada temprana — entró a las ' + _horaE + ' (' + _minTemp + ' min antes de su hora de entrada). Apruébala solo si se le pidió llegar antes; si no, recházala.';
+      [['diurna', calc.minTempranoD || 0], ['nocturna', calc.minTempranoN || 0]].forEach(function(t){
+        if (t[1] <= 0) return;
+        registros.push({
+          empresa: PA.empresa, empleadoId: empId, empleadoNombre: salidaDocData.empleadoNombre,
+          fecha: fechaHE, tipo: t[0], subtipo: 'temprano', horas: t[1] / 60, minutos: t[1],
+          horaEntrada: _horaE, horaSalida: _horaS, esLlegadaTemprana: true,
+          descripcion: _descT, ts: Date.now(), estado: 'pendiente',
+          origen: 'auto', folio: 'HE-TEMP-' + paGenId().toUpperCase()
+        });
+      });
+    }
+
     // Evitar duplicados: si esta función corre más de una vez para el
     // mismo evento de salida (doble tap, reintento de red, etc.), no
     // debe crear una segunda HE pendiente idéntica para el mismo día.
@@ -4005,14 +4029,14 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
         var existentesPorTipo = {}; // tipo → docRef
         snapExist.forEach(function(d){
           var r = d.data();
-          if (r.origen === 'auto') existentesPorTipo[r.tipo] = d.ref;
+          if (r.origen === 'auto') existentesPorTipo[r.tipo + '|' + (r.subtipo || '')] = d.ref;
         });
 
         var writes = registros.map(function(r) {
-          if (existentesPorTipo[r.tipo]) {
+          if (existentesPorTipo[r.tipo + '|' + (r.subtipo || '')]) {
             // Ya existe una pendiente auto para ese día+tipo — actualizar
             // en vez de duplicar.
-            return existentesPorTipo[r.tipo].update({ horas: r.horas, minutos: r.minutos, descripcion: r.descripcion, ts: r.ts });
+            return existentesPorTipo[r.tipo + '|' + (r.subtipo || '')].update({ horas: r.horas, minutos: r.minutos, descripcion: r.descripcion, ts: r.ts });
           }
           return paDb.collection('paHorasExtra').add(r);
         });
@@ -10037,9 +10061,10 @@ function _paRecalcularHEPendientes(empIds, callback) {
             // escribia calc.total (diurna+nocturna) en TODOS los registros
             // del dia, asi que un dia con ambos tipos terminaba con las
             // horas duplicadas: cada registro mostraba el total completo.
-            var valorTipo = (he.tipo === 'nocturna') ? (calc.nocturna || 0) : (calc.diurna || 0);
-            var nuevoValor = valorTipo;   // sin redondeo
-            var nuevoMin = (he.tipo === 'nocturna') ? (calc.minNocturna || 0) : (calc.minDiurna || 0);
+            var nuevoMin = (he.subtipo === 'temprano')
+              ? ((he.tipo === 'nocturna') ? (calc.minTempranoN || 0) : (calc.minTempranoD || 0))
+              : ((he.tipo === 'nocturna') ? (calc.minNocturna || 0) : (calc.minDiurna || 0));
+            var nuevoValor = nuevoMin / 60;   // sin redondeo
 
             if (Math.abs(nuevoValor - (he.horas||0)) < 1/120) return; // sin cambio real (< 30 s)
 
@@ -12282,7 +12307,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-B';
+var PA_VERSION = 'v2026-11-29-C';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
