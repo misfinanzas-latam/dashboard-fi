@@ -8257,6 +8257,8 @@ function paGuardarMarcacionManual(btn) {
         }
         paDb.collection('paMarcaciones').add(docData).then(function() {
           paToast('✅ Marcación manual registrada para ' + emp.nombre);
+          // Una salida puesta a mano también calcula sus horas extra (antes no se generaban)
+          if ((tipo === 'salida' || tipo === 'salida_adicional') && typeof _paRecalcularHE === 'function') _paRecalcularHE(emp.id, fecha, ts);
           var obsEl = document.getElementById('mmObs'); if (obsEl) obsEl.value = '';
           btn.disabled = false;
         }).catch(function(e){ paToast('Error: ' + e.message, true); btn.disabled = false; });
@@ -12336,7 +12338,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-D';
+var PA_VERSION = 'v2026-11-29-E';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -13703,6 +13705,12 @@ function _paRevisarPendientesEnvio() {
         paDb.collection('paMarcaciones').doc(_r.folio)
           .set(Object.assign({}, _r.doc, { recibidoServidor: firebase.firestore.FieldValue.serverTimestamp() }))
           .then(function(){ _paPendQuitar(_r.folio); _paConfirmarPendienteEnvio('Marcación pendiente enviada al sistema');
+            // Una SALIDA que llegó tarde al servidor también debe generar sus horas extra
+            // (antes este camino solo subía la marca y las HE de ese día se perdían).
+            var _tR = _r.doc && _r.doc.tipo;
+            if ((_tR === 'salida' || _tR === 'salida_adicional') && typeof paAutoRegistrarHorasExtra === 'function') {
+              try { paAutoRegistrarHorasExtra(_r.doc, _tR === 'salida_adicional' ? 'entrada_adicional' : 'entrada'); } catch(eHE) { console.warn('[PendEnvio HE]', eHE.message); }
+            }
             var dem = Date.now() - (_r.registrado || _r.ts || Date.now());
             if (dem > PA_PEND_LIMITE_MS) _paAvisarLlegadaTarde(_r, dem); })
           .catch(function(e){ console.warn('[PendEnvio] reenvío:', e.message); });
@@ -14050,7 +14058,10 @@ function _paAplicarCambioMarc(id, s) {
         .then(function(snap){ snap.forEach(function(d){ var r = d.data(); if (r.origen === 'auto' && !r.esAjuste) d.ref.delete(); }); }).catch(function(){});
     });
   } else {
-    p = paDb.collection('paMarcaciones').add(Object.assign({}, s.datos, sello));
+    p = paDb.collection('paMarcaciones').add(Object.assign({}, s.datos, sello)).then(function(){
+      var t = (s.datos || {}).tipo;   // salida agregada con autorización: calcular sus HE
+      if ((t === 'salida' || t === 'salida_adicional') && typeof _paRecalcularHE === 'function') _paRecalcularHE(s.empleadoId, s.fecha, s.datos.ts);
+    });
   }
   return p.then(function(){
     return paDb.collection('paNotificaciones').doc(id).update({ estado:'autorizada', autorizadoPor:_paNombreLlave(), autorizadoTs:Date.now() });
