@@ -1004,7 +1004,6 @@ select[style*="border:1px solid var(--border)"]{
     </div>
     <div class="fg"><label>PIN (4 dígitos) *</label><input id="nePin" aria-label="PIN del nuevo empleado" type="number" placeholder="0000" style="font-family:'JetBrains Mono',monospace;text-align:center;font-size:24px"></div>
     <div class="fg"><label>Días de vacaciones disponibles</label><input id="neDiasVac" aria-label="Días de vacaciones del nuevo empleado" type="number" value="15" min="0"></div>
-    <div class="fg"><label>Horas extra acumuladas (si aplica)</label><input id="neHorasExt" aria-label="Tasa de horas extra del nuevo empleado" type="number" value="0" min="0" step="0.5"></div>
     <div class="fg"><label>Fecha de contratación</label><input id="neFechaContrato" type="date" style="font-size:16px"></div>
     <button type="button" class="big-btn" onclick="paCrearEmpleado()">✅ Asignar PIN</button>
     <button type="button" class="big-btn outline mt8" onclick="document.getElementById('modalNuevoEmp').style.display='none'">Cancelar</button>
@@ -2980,8 +2979,7 @@ function paUpdateDash() {
   if (timeEl) timeEl.textContent = paFmtHora(Date.now());
   
   // Extra hours info
-  var heEl = document.getElementById('horasExtraAcum');
-  if (heEl) heEl.textContent = PA.horasExtraAcum + ' horas acumuladas';
+  // (nov-2026) Eliminado el "acumulado" horasExtraAcum: el saldo real sale de _paSaldoDesdeDocs.
   
   var vacEl = document.getElementById('diasVacDesc');
   if (vacEl) {
@@ -3456,8 +3454,16 @@ function _cargarIncapacidades() {
 //  · Las extras empiezan en: entrada + jornada del horario (incluye 1h de
 //    almuerzo entre semana) + exceso de almuerzo real sobre 1h.
 //    Sábado (jornada corta): +1h de almuerzo solo si sale después de 15:00.
-//  · Domingo: se toma la jornada normal de semana (8h + 1h almuerzo);
-//    lo que pase de ahí es extra (además de su día compensatorio).
+//  · TURNO de fin de semana (asignado por el admin): sábado 8:00–17:00
+//    (mañana normal + turno 12–17) y domingo 8:00–17:00 cuentan como jornada
+//    normal (con 1h de almuerzo y las mismas reglas de entrada/salida); fuera
+//    de eso es extra. El compensatorio lo asigna el admin a mano.
+//  · Domingo SIN turno: todo lo trabajado es extra (sin almuerzo), salvo que
+//    el empleado tenga un horario de domingo definido en su horario personal.
+//  · Margen: en cada franja, si sobran de 1 a 20 minutos sobre la hora completa,
+//    no cuentan (17 min → 0; 1h 12min → 1h; 1h 25min → 1h 25min).
+//  · Tardanza de 2h o más: NO anula extras; genera una acción de personal de
+//    descuento del día.
 //  · Día no laborable en su horario: todo es extra (menos almuerzo si aplica).
 //  · Cena: si hay nocturna y sale después de 21:00 (o pasa medianoche) → −1h nocturna.
 //  · Más de 16h brutas = error de marcación → 0 HE y bandera excesoJornada.
@@ -3466,6 +3472,9 @@ function _cargarIncapacidades() {
 var HE_DIURNA_INI = 6 * 60;    // 06:00
 var HE_DIURNA_FIN = 19 * 60;   // 19:00
 var HE_NOCT_FIN   = 6 * 60;    // 06:00 (fin de la franja nocturna)
+var HE_GRACIA_MIN = 20;        // 1–20 min sobrantes de cada franja no cuentan
+var TURNO_SAB_FIN = '17:00', TURNO_DOM_INI = '08:00', TURNO_DOM_FIN = '17:00';
+function _heGracia(m) { m = m || 0; var r = m % 60; return (r >= 1 && r <= HE_GRACIA_MIN) ? m - r : m; }
 // Minutos de [desde, hasta) (pueden pasar de 1440) por franja
 function _heSplitMin(desdeMin, hastaMin) {
   var d = 0, n = 0;
@@ -3532,12 +3541,14 @@ function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverri
     // horario que devuelve _horarioDeEmp es el general de semana y no cuenta.
     var _hdCfg = _emp && PA.horariosEmp && PA.horariosEmp[_emp.id] && PA.horariosEmp[_emp.id].horarioDias && PA.horariosEmp[_emp.id].horarioDias['0'];
     var _hDom = !!(_hdCfg && _hdCfg.trabaja !== false && _hor && _hor.horaEntrada && _hor.horaSalida);
-    if (_deTurno || _hDom) { if (!_hDom) _hor = _horarioDeEmp(_emp, 1); }
+    if (_hDom) { /* horario personal de domingo */ }
+    else if (_deTurno) { _hor = { horaEntrada: TURNO_DOM_INI, horaSalida: TURNO_DOM_FIN }; refOverride = refOverride || { horaEntrada: TURNO_DOM_INI, horaSalida: TURNO_DOM_FIN }; }
     else { _hor = Object.assign({}, _horarioDeEmp(_emp, 1) || {}, { trabaja: false }); _domSinTurno = true; }
   }
   if (esSabado && _deTurno && !refOverride) {
-    var _hSem = _horarioDeEmp(_emp, 1);
-    if (_hSem && _hSem.horaEntrada && _hSem.horaSalida) refOverride = { horaEntrada: _hSem.horaEntrada, horaSalida: _hSem.horaSalida };
+    // Turno de sábado: su entrada normal de sábado hasta las 17:00, como día completo
+    var _hSabT = _hor && (_hor.sabadoEntrada || _hor.horaEntrada);
+    if (_hSabT) refOverride = { horaEntrada: _hSabT, horaSalida: TURNO_SAB_FIN };
   }
   if (!_hor) return cero({ sinHorario: true });
 
@@ -3565,7 +3576,7 @@ function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverri
     if (minE < ini) {
       eAdj = ini;                                   // la jornada empieza a su hora de horario
       if (ini - minE > 30) {                        // más de 30 min antes: lo decide el admin
-        var _tp = _heSplitMin(minE, ini); tempD = _tp.d; tempN = _tp.n;
+        var _tp = _heSplitMin(minE, ini); tempD = _heGracia(_tp.d); tempN = _heGracia(_tp.n);
         entradaAntes6 = minE < 6 * 60;
       }
     }
@@ -3583,6 +3594,7 @@ function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverri
   var sp = _heSplitMin(inicioExtra, minS);
   var cena = 0;
   if (sp.n > 0 && minS > 21 * 60) { cena = Math.min(60, sp.n); sp.n -= cena; }
+  sp.d = _heGracia(sp.d); sp.n = _heGracia(sp.n);   // margen de 1–20 min por franja
   return {
     diurna:   sp.d / 60,
     nocturna: sp.n / 60,
@@ -3974,6 +3986,23 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
       }).catch(function(e){ console.warn('[AP Tardanza check]', e.message); });
     }
 
+    // ── Tardanza de 2h o más: acción de personal de DESCUENTO DEL DÍA ──
+    // (ya no anula las horas extra). Una sola por empleado y día.
+    if ((calc.minutosRetraso || 0) >= 120 && paDb && PA.empresa) {
+      var _claimDD = paDb.collection('paApClaims').doc(empId + '_DESCDIA_' + fechaHE);
+      paDb.runTransaction(function(tx){
+        return tx.get(_claimDD).then(function(cd){ if (cd.exists) return false; tx.set(_claimDD, { ts: Date.now(), tipo: 'DESCUENTO_DIA_TARDANZA', empleadoId: empId }); return true; });
+      }).then(function(gano){
+        if (!gano) return;
+        return paDb.collection('paAccionesPersonal').add({
+          empresa: PA.empresa, empleadoId: empId, empleadoNombre: salidaDocData.empleadoNombre, cargo: salidaDocData.cargo || '',
+          tipo: 'DESCUENTO_DIA_TARDANZA', concepto: 'Descuento del día por llegada tarde de 2 horas o más', opcionMarcada: 7,
+          justificacion: 'Entrada a las ' + _fmtHoraES_G(entradaTs) + ' del ' + fechaHE + ': ' + calc.minutosRetraso + ' min tarde respecto a su horario.',
+          fecha: fechaHE, fechaEmision: paHoy(), minutosRetraso: calc.minutosRetraso, diasDescuento: 1,
+          estado: 'emitida', origen: 'auto', ts: Date.now()
+        });
+      }).catch(function(e){ console.warn('[AP descuento día]', e.message); });
+    }
     var _minTemp = (calc.minTempranoD || 0) + (calc.minTempranoN || 0);
     if (calc.total <= 0 && _minTemp <= 0) { if (callback) callback(null); return; } // sin horas extra
 
@@ -6424,14 +6453,6 @@ function paAdminAsignarCompensatorio(empId, empNombre, btn) {
       fechaAsignada: paHoy(),
       ts: Date.now()
     }).then(function() {
-      // Actualizar paPins si existe
-      if (existDocId) {
-        return paDb.collection('paPins').doc(existDocId).get().then(function(doc) {
-          var current = doc.exists ? (doc.data().horasExtraAcum || 0) : 0;
-          return paDb.collection('paPins').doc(existDocId).update({ horasExtraAcum: current + hrs });
-        });
-      }
-    }).then(function() {
       paToast('\u2705 ' + hrs + 'h asignadas a ' + (empNombre||empId));
       _paPostApproval(btn||null, 'emps');
     }).catch(function(e) { paToast('Error: ' + e.message, true); });
@@ -7636,6 +7657,7 @@ function paImprimirAP(apId) {
     'AMONESTACION_TARDANZA':  5,
     'TARDANZAS':              7,
     'DESCUENTO_DIA_SEPTIMO':  7,
+    'DESCUENTO_DIA_TARDANZA': 7,
     'FALTA_INJUSTIFICADA':    9,
     'GOCE_VACACIONES':       12,
     'INCAPACIDAD':           13,
@@ -7944,6 +7966,7 @@ function paCargarAPs(tipo) {
         AMONESTACION_TARDANZA:  { icon:'⚠️', label:'Amonestación por tardanza',         color:'#e8a020', cat:'Sanción' },
         TARDANZAS:              { icon:'⏰', label:'Tardanzas (Desc. Día y Séptimo)',   color:'#e8a020', cat:'Sanción' },
         DESCUENTO_DIA_SEPTIMO:  { icon:'📉', label:'Descuento Día y Séptimo (Falta)',  color:'#e8a020', cat:'Sanción' },
+        DESCUENTO_DIA_TARDANZA: { icon:'⏰', label:'Descuento del día (tardanza ≥2h)', color:'#e8a020', cat:'Sanción' },
         INCAPACIDAD:            { icon:'🏥', label:'Incapacidad',                      color:'#388bfd', cat:'Informativa' },
         PERMISO_ESPECIAL:       { icon:'🕐', label:'Permiso Especial',                 color:'#388bfd', cat:'Informativa' },
         VACACIONES:             { icon:'🏖️', label:'Vacaciones',                       color:'#2ea043', cat:'Informativa' },
@@ -8741,454 +8764,9 @@ function _paCargarAusenciasPeriodo(cb) {
     });
 }
 
-function _paCheckCompensatorioFDS() {
-  return; // DESACTIVADO (nov-2026): los compensatorios solo se asignan manualmente
-  // Ejecutar cualquier día hasta que el admin confirme
-  var hoy = paHoy();
-
-  // Calcular sábado y domingo del fin de semana ANTERIOR
-  var _ref = new Date(hoy + 'T12:00:00');
-  var _diaSem = _ref.getDay(); // 0=dom,1=lun...6=sab
-  // Retroceder hasta el domingo más reciente
-  var diasHastaDom = _diaSem === 0 ? 0 : _diaSem; // si hoy es lunes=1, domingo fue hace 1 día
-  var _domDate = new Date(_ref); _domDate.setDate(_ref.getDate() - diasHastaDom);
-  var _satDate = new Date(_domDate); _satDate.setDate(_domDate.getDate() - 1);
-
-  var lastSatStr = _satDate.getFullYear() + '-'
-    + String(_satDate.getMonth()+1).padStart(2,'0') + '-'
-    + String(_satDate.getDate()).padStart(2,'0');
-  var lastSunStr = _domDate.getFullYear() + '-'
-    + String(_domDate.getMonth()+1).padStart(2,'0') + '-'
-    + String(_domDate.getDate()).padStart(2,'0');
-
-  // El sábado el fin de semana sigue en curso — no evaluar todavía.
-  // El domingo tampoco, hasta las 7:00pm (el día aún no ha terminado).
-  if (_diaSem === 6) return;
-  if (_diaSem === 0) {
-    var _horaAhoraFDS = _hmsDesdeMedianocheES(Date.now()).horas;
-    if (_horaAhoraFDS < 19) return;
-  }
-
-  var _semKey = 'compFDS_' + lastSatStr;
-
-  // Verificar si ya fue confirmado esta semana (en memoria)
-  if (PA._compFDSConfirmado && PA._compFDSConfirmado[_semKey]) return;
-
-  // Calcular viernes y sábado próximos (compensatorio)
-  var diasHastaVie = 5 - _diaSem; // días hasta el próximo viernes
-  if (diasHastaVie <= 0) diasHastaVie += 7;
-  var _viernes = new Date(_ref); _viernes.setDate(_ref.getDate() + diasHastaVie);
-  var _sabComp  = new Date(_viernes); _sabComp.setDate(_viernes.getDate() + 1);
-  var nextFriStr = _viernes.getFullYear() + '-'
-    + String(_viernes.getMonth()+1).padStart(2,'0') + '-'
-    + String(_viernes.getDate()).padStart(2,'0');
-  var nextSatStr = _sabComp.getFullYear() + '-'
-    + String(_sabComp.getMonth()+1).padStart(2,'0') + '-'
-    + String(_sabComp.getDate()).padStart(2,'0');
-
-  if (!paDb || !PA.empresa) return;
-
-  Promise.all([
-    paDb.collection('paMarcaciones').where('empresa','==',PA.empresa).where('fecha','==',lastSatStr).get(),
-    paDb.collection('paMarcaciones').where('empresa','==',PA.empresa).where('fecha','==',lastSunStr).get(),
-    paDb.collection('paConfig').doc(PA.empresa).get()
-  ]).then(function(res) {
-    var snapSat = res[0], snapDom = res[1], cfgDoc = res[2];
-
-    // Verificar si ya confirmado en Firestore
-    if (cfgDoc.exists) {
-      var _cfg = cfgDoc.data();
-      if (_cfg.compFDSConfirmado && _cfg.compFDSConfirmado[_semKey]) {
-        if (!PA._compFDSConfirmado) PA._compFDSConfirmado = {};
-        PA._compFDSConfirmado[_semKey] = true;
-        return;
-      }
-    }
-
-    // Empleados que trabajaron SÁBADO TARDE (salida después de la hora configurada)
-    var satEmps = {};
-    snapSat.forEach(function(d) {
-      var r = d.data();
-      if (r.tipo !== 'salida' && r.tipo !== 'salida_adicional') return;
-      var empObj = (PA.empleados||[]).find(function(e){ return e.id === r.empleadoId; });
-      var _horSat = _horarioDeEmp(empObj, 6);
-      var _sabFinStr = (_horSat && (_horSat.sabadoSalida || _horSat.horaSalida)) || '12:00';
-      var _finParts  = _sabFinStr.split(':');
-      var _finMins   = parseInt(_finParts[0],10)*60 + parseInt(_finParts[1]||'0',10);
-      var _realHS    = _hmsDesdeMedianocheES(typeof r.ts==='object'&&r.ts.toMillis?r.ts.toMillis():Number(r.ts)||0);
-      var _realMins  = _realHS.horas*60 + _realHS.minutos;
-      // Sábado tarde: salida más de 30 min después de la hora de salida configurada
-      if (_realMins > _finMins + 30) {
-        satEmps[r.empleadoId] = {
-          nombre:     r.empleadoNombre || '?',
-          cargo:      r.cargo || '',
-          horaSalida: String(_realHS.horas).padStart(2,'0')+':'+String(_realHS.minutos).padStart(2,'0'),
-          trabajoSat: true
-        };
-      }
-    });
-
-    // Empleados que trabajaron DOMINGO (cualquier entrada)
-    var domEmps = {};
-    snapDom.forEach(function(d) {
-      var r = d.data();
-      if (r.tipo !== 'entrada') return;
-      var _realHD = _hmsDesdeMedianocheES(typeof r.ts==='object'&&r.ts.toMillis?r.ts.toMillis():Number(r.ts)||0);
-      // Buscar salida del domingo para calcular horas
-      var _domSalMs = 0;
-      snapDom.forEach(function(d3){ if(d3.data().empleadoId===r.empleadoId&&d3.data().tipo==='salida'){ _domSalMs=typeof d3.data().ts==='object'&&d3.data().ts.toMillis?d3.data().ts.toMillis():Number(d3.data().ts)||0; } });
-      var _domHrsT = _domSalMs ? Math.round((_hmsDesdeMedianocheES(_domSalMs).horas*60+_hmsDesdeMedianocheES(_domSalMs).minutos - (_realHD.horas*60+_realHD.minutos)) / 60 * 10) / 10 : 0;
-      domEmps[r.empleadoId] = {
-        nombre:      r.empleadoNombre || '?',
-        cargo:       r.cargo || '',
-        horaEntrada: String(_realHD.horas).padStart(2,'0')+':'+String(_realHD.minutos).padStart(2,'0'),
-        horasTrabDom: _domHrsT,
-        trabajoDom:  true
-      };
-    });
-
-    // Combinar
-    var combined = {};
-    Object.keys(satEmps).forEach(function(id){ combined[id] = Object.assign({},satEmps[id]); });
-    Object.keys(domEmps).forEach(function(id){
-      if (combined[id]) combined[id].trabajoDom = true;
-      else combined[id] = Object.assign({},domEmps[id]);
-    });
-
-    var keys = Object.keys(combined);
-    if (keys.length === 0) {
-      // Nadie trabajó finde — marcar confirmado para no preguntar
-      var _upd = {}; _upd['compFDSConfirmado.'+_semKey] = true;
-      paDb.collection('paConfig').doc(PA.empresa).update(_upd)
-        .catch(function(){});
-      return;
-    }
-
-    _paMostrarModalCompFDS(combined, _semKey, lastSatStr, lastSunStr, nextFriStr, nextSatStr);
-  }).catch(function(e){ console.warn('[CompFDS]', e.message); });
-}
-
-function _paMostrarModalCompFDS(empleados, semKey, lastSat, lastSun, nextFri, nextSat) {
-  // Evitar duplicar el modal
-  if (document.getElementById('paModalCompFDS')) return;
-
-  var ov = document.createElement('div');
-  ov.id = 'paModalCompFDS';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:800;background:rgba(0,0,0,.92);display:flex;align-items:flex-end;justify-content:center;padding:0';
-
-  var itemsHtml = Object.keys(empleados).map(function(id) {
-    var e = empleados[id];
-    var trabajoDesc = [];
-    if (e.trabajoSat) trabajoDesc.push('Sáb tarde — salió ' + e.horaSalida + ' ('+lastSat+')');
-    if (e.trabajoDom) trabajoDesc.push('Dom completo — entró '+( e.horaEntrada||'?')+ ' ('+lastSun+')');
-
-    // Calcular qué días compensatorios corresponden
-    var compDias = [];
-    if (e.trabajoSat && e.trabajoDom) { compDias.push('Viernes '+nextFri); compDias.push('Sábado '+nextSat); }
-    else if (e.trabajoDom)  { compDias.push('Viernes '+nextFri); }
-    else if (e.trabajoSat)  { compDias.push('Sábado '+nextSat); }
-
-    return '<div style="padding:12px;background:var(--surface2);border-radius:10px;margin-bottom:8px">'
-      + '<label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">'
-      + '<input type="checkbox" class="comp-fds-cb" data-empid="'+id+'" checked '
-      + 'data-nombre="'+e.nombre.replace(/"/g,'&quot;')+'" data-cargo="'+(e.cargo||'')+'" '
-      + 'data-trabajosat="'+(e.trabajoSat?'1':'0')+'" data-trabajodom="'+(e.trabajoDom?'1':'0')+'" '
-      + 'data-nextfri="'+nextFri+'" data-nextsat="'+nextSat+'" '
-      + 'style="accent-color:var(--accent);width:18px;height:18px;margin-top:2px;flex-shrink:0">'
-      + '<div style="flex:1">'
-      + '<div style="font-weight:700;font-size:13px">'+esc(e.nombre)+'</div>'
-      + '<div style="font-size:10px;color:var(--muted)">'+esc(e.cargo||'')+'</div>'
-      + '<div style="font-size:11px;color:#e8a020;margin-top:3px">⏱ '+trabajoDesc.join(' · ')+(e.horasTrabSat||e.horasTrabDom?' <span style="color:var(--muted)">· Total: '+((e.horasTrabSat||0)+(e.horasTrabDom||0)).toFixed(1)+'h</span>':'')+'</div>'
-      + '<div style="font-size:11px;color:var(--accent);margin-top:3px">🗓 Compensatorio: <strong>'+compDias.join(' + ')+'</strong></div>'
-      + '</div>'
-      + '</label>'
-      + '</div>';
-  }).join('');
-
-  ov.innerHTML = '<div style="background:var(--bg);border-radius:20px 20px 0 0;width:100%;max-width:520px;'
-    + 'padding:20px 16px 40px;max-height:90vh;overflow-y:auto">'
-    + '<span style="display:block;width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 16px"></span>'
-    + '<div style="font-size:18px;font-weight:700;margin-bottom:4px">📅 Compensatorio de fin de semana</div>'
-    + '<div style="font-size:13px;color:var(--muted);margin-bottom:6px">'
-    + 'Fin de semana: <strong>'+lastSat+' — '+lastSun+'</strong></div>'
-    + '<div style="font-size:12px;color:var(--muted);margin-bottom:14px">'
-    + 'Los siguientes empleados trabajaron fuera de su horario regular.<br>'
-    + 'Confirma si descansarán el próximo viernes y/o sábado.</div>'
-    + itemsHtml
-    + '<div style="font-size:11px;color:var(--muted);margin:12px 0 16px">'
-    + 'Desmarca los empleados que NO tomarán compensatorio esta semana.</div>'
-    + '<div style="display:flex;gap:10px">'
-    + '<button onclick="_paConfirmarCompFDS(\''+semKey+'\')" '
-    + 'style="flex:2;padding:14px;background:var(--accent);color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;font-family:inherit;cursor:pointer">✅ Confirmar compensatorios</button>'
-    + '<button onclick="_paSkipCompFDS()" '
-    + 'style="flex:1;padding:14px;background:transparent;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-family:inherit;font-size:13px;cursor:pointer">Después</button>'
-    + '</div>'
-    + '</div>';
-
-  document.body.appendChild(ov);
-}
-
-function _paConfirmarCompFDS(semKey) {
-  return; // DESACTIVADO (nov-2026): los compensatorios solo se asignan manualmente
-  var cbs = Array.from(document.querySelectorAll('.comp-fds-cb:checked'));
-  var batch = paDb.batch();
-  var count = 0;
-  var _turnoCompletoIds = []; // empId de quienes recibieron compensatorio de sábado completo (trabajaron sábado, con o sin domingo) — para corregir HE del sábado
-
-  cbs.forEach(function(cb) {
-    var empId    = cb.dataset.empid;
-    var nombre   = cb.dataset.nombre;
-    var cargo    = cb.dataset.cargo;
-    var sat      = cb.dataset.trabajosat === '1';
-    var dom      = cb.dataset.trabajodom === '1';
-    var nextFri  = cb.dataset.nextfri;
-    var nextSat  = cb.dataset.nextsat;
-
-    if (sat) _turnoCompletoIds.push(empId);
-
-    // Crear registro de compensatorio para viernes
-    if (dom || (sat && dom)) {
-      var docVie = paDb.collection('paCanjes').doc();
-      batch.set(docVie, {
-        empresa: PA.empresa, empleadoId: empId, empleadoNombre: nombre, cargo: cargo,
-        esCompensatorio: true, esAutoTurno: true, tipoComp: 'viernes',
-        fechaLibre: nextFri, diasLibres: 1, horasLibres: 8,
-        motivo: 'Compensatorio por trabajo dominical — descanso viernes '+nextFri,
-        estado: 'asignado', aprobadoTs: Date.now(), aprobadoPor: _paQuien(),
-        semanaOrigen: semKey, ts: Date.now(),
-        folio: 'COMP-VIE-'+paGenId().toUpperCase()
-      });
-      count++;
-    }
-
-    // Crear registro de compensatorio para sábado completo
-    if (sat || (sat && dom)) {
-      var docSab = paDb.collection('paCanjes').doc();
-      batch.set(docSab, {
-        empresa: PA.empresa, empleadoId: empId, empleadoNombre: nombre, cargo: cargo,
-        esCompensatorio: true, esAutoTurno: true, tipoComp: 'sabado_completo',
-        fechaLibre: nextSat, diasLibres: 1, horasLibres: 8,
-        motivo: 'Compensatorio por trabajo sábado tarde — descanso sábado completo '+nextSat,
-        estado: 'asignado', aprobadoTs: Date.now(), aprobadoPor: _paQuien(),
-        semanaOrigen: semKey, ts: Date.now(),
-        folio: 'COMP-SAB-'+paGenId().toUpperCase()
-      });
-      count++;
-    }
-  });
-
-  // Marcar esta semana como confirmada en Firestore
-  var _cfgUpd = {};
-  _cfgUpd['compFDSConfirmado.'+semKey] = true;
-  batch.update(paDb.collection('paConfig').doc(PA.empresa), _cfgUpd);
-
-  batch.commit().then(function() {
-    if (!PA._compFDSConfirmado) PA._compFDSConfirmado = {};
-    PA._compFDSConfirmado[semKey] = true;
-    var ov = document.getElementById('paModalCompFDS');
-    if (ov) ov.remove();
-    if (count > 0)
-      paToast('✅ '+count+' compensatorio(s) asignados correctamente');
-    else
-      paToast('Sin compensatorios asignados — marcado como revisado');
-    // Corregir HE del sábado para quienes hicieron turno completo (sáb+dom):
-    // se recalculan con el horario normal de semana en vez del de sábado.
-    var _lastSatFDS = semKey.replace('compFDS_', '');
-    _turnoCompletoIds.forEach(function(empId) {
-      _paCorregirHEsabadoTurno(empId, _lastSatFDS);
-    });
-  }).catch(function(e){ paToast('Error: '+e.message, true); });
-}
-
-// ══════════════════════════════════════════════════════
-// Compensatorio de TURNO INDIVIDUAL (viernes-turno, etc.) —
-// pendiente de aprobación del admin antes de que el empleado lo vea.
-// ══════════════════════════════════════════════════════
-// Calcula el limite del periodo quincenal (15, o fin de mes) que le
-// corresponde a una fecha de origen — el plazo que tiene el admin para
-// aprobar o rechazar antes de que ese periodo de nomina se cierre.
-function _paLimiteQuincena(fechaOrigenStr) {
-  var f = new Date((fechaOrigenStr||paHoy()) + 'T12:00:00');
-  var dia = f.getDate();
-  var limite;
-  if (dia <= 15) {
-    limite = new Date(f.getFullYear(), f.getMonth(), 15, 12);
-  } else {
-    limite = new Date(f.getFullYear(), f.getMonth()+1, 0, 12); // ultimo dia del mes
-  }
-  return limite;
-}
-
-function _paCheckCompensatorioTurno() {
-  return; // DESACTIVADO (nov-2026): ya no se generan compensatorios automáticos
-  if (!paDb || !PA.empresa) return;
-  if (document.getElementById('paModalCompFDS')) {
-    // Ya hay un modal de fin de semana abierto — reintentar en unos
-    // segundos en vez de competir por la pantalla al mismo tiempo.
-    setTimeout(_paCheckCompensatorioTurno, 4000);
-    return;
-  }
-  paDb.collection('paCanjes')
-    .where('empresa','==',PA.empresa)
-    .where('estado','==','pendiente_aprobacion_admin')
-    .get().then(function(snap) {
-      var candidatos = [];
-      snap.forEach(function(d){ candidatos.push(Object.assign({id:d.id}, d.data())); });
-      if (candidatos.length === 0) return;
-      // Los mas urgentes (plazo mas cercano o ya vencido) primero — el
-      // admin tiene que verlos sin tener que hacer scroll para toparse
-      // con el que ya se le esta pasando.
-      candidatos.sort(function(a,b){
-        return _paLimiteQuincena(a.fechaOrigen) - _paLimiteQuincena(b.fechaOrigen);
-      });
-      _paMostrarModalCompTurno(candidatos);
-    }).catch(function(e){ console.warn('[CompTurno]', e.message); });
-}
-
-function _paMostrarModalCompTurno(candidatos) {
-  if (document.getElementById('paModalCompTurno')) return;
-
-  var ov = document.createElement('div');
-  ov.id = 'paModalCompTurno';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:800;background:rgba(0,0,0,.92);display:flex;align-items:flex-end;justify-content:center;padding:0';
-
-  var ahora = new Date();
-  var itemsHtml = candidatos.map(function(c) {
-    var etiquetaTurno = c.tipoTurno==='turno-viernes' ? 'Turno de viernes' : ('Turno '+(c.tipoTurno||'especial'));
-    var etiquetaCompensa = c.compensaEn==='friday' ? 'el próximo viernes' : 'un día a definir';
-    var limite = _paLimiteQuincena(c.fechaOrigen);
-    var limiteStr = limite.toLocaleDateString('es-SV', {day:'numeric', month:'short'});
-    var vencido = ahora > limite;
-    var plazoHtml = vencido
-      ? '<div style="font-size:11px;color:#e84040;font-weight:700;margin-top:3px">⚠ Venció el '+limiteStr+' — decide cuanto antes</div>'
-      : '<div style="font-size:11px;color:var(--muted);margin-top:3px">Plazo para decidir: '+limiteStr+'</div>';
-    return '<div id="compTurno_'+c.id+'" style="padding:12px;background:var(--surface2);border-radius:10px;margin-bottom:8px'+(vencido?';border:1px solid #e84040':'')+'">'
-      + '<div style="font-weight:700;font-size:13px">'+esc(c.empleadoNombre||'?')+'</div>'
-      + '<div style="font-size:11px;color:#e8a020;margin-top:3px">⏱ '+etiquetaTurno+' — '+esc(c.fechaOrigen||'')+'</div>'
-      + '<div style="font-size:11px;color:var(--accent);margin-top:3px">🗓 Compensaría '+etiquetaCompensa+'</div>'
-      + plazoHtml
-      + '<div style="display:flex;gap:8px;margin-top:10px">'
-      + '<button onclick="_paAprobarCompTurno(\''+c.id+'\')" style="flex:1;padding:8px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-weight:700;font-size:12px;font-family:inherit;cursor:pointer">✅ Aprobar</button>'
-      + '<button onclick="_paRechazarCompTurno(\''+c.id+'\')" style="flex:1;padding:8px;background:transparent;color:#e84040;border:1px solid #e84040;border-radius:8px;font-weight:700;font-size:12px;font-family:inherit;cursor:pointer">❌ Rechazar</button>'
-      + '</div></div>';
-  }).join('');
-
-  ov.innerHTML = '<div style="background:var(--bg);border-radius:20px 20px 0 0;width:100%;max-width:520px;'
-    + 'padding:20px 16px 40px;max-height:90vh;overflow-y:auto">'
-    + '<span style="display:block;width:36px;height:4px;background:var(--border);border-radius:2px;margin:0 auto 16px"></span>'
-    + '<div style="font-size:18px;font-weight:700;margin-bottom:4px">📅 Compensatorios de turno pendientes</div>'
-    + '<div style="font-size:12px;color:var(--muted);margin-bottom:14px">'
-    + 'Estos empleados trabajaron un turno especial. El empleado no ve nada de esto todavía — decide uno por uno. '
-    + 'Este aviso va a seguir apareciendo cada vez que inicies sesión hasta que decidas cada uno.</div>'
-    + '<div id="compTurnoLista">' + itemsHtml + '</div>'
-    + '<button onclick="document.getElementById(\'paModalCompTurno\').remove()" '
-    + 'style="width:100%;margin-top:8px;padding:12px;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:12px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer">Revisar después</button>'
-    + '</div>';
-
-  document.body.appendChild(ov);
-}
-
-function _paAprobarCompTurno(id) {
-  paDb.collection('paCanjes').doc(id).update({
-    estado: 'asignado', aprobadoTs: Date.now(), aprobadoPor: _paQuien()
-  }).then(function(){
-    var row = document.getElementById('compTurno_'+id);
-    if (row) row.remove();
-    paToast('✅ Compensatorio aprobado');
-    _paCerrarModalCompTurnoSiVacio();
-  }).catch(function(e){ paToast('Error: '+e.message, true); });
-}
-
-function _paRechazarCompTurno(id) {
-  if (!confirm('¿Rechazar este compensatorio? El empleado no lo verá en ningún momento.')) return;
-  paDb.collection('paCanjes').doc(id).update({
-    estado: 'rechazado_admin', rechazadoTs: Date.now(), rechazadoPor: _paQuien()
-  }).then(function(){
-    var row = document.getElementById('compTurno_'+id);
-    if (row) row.remove();
-    paToast('Compensatorio rechazado');
-    _paCerrarModalCompTurnoSiVacio();
-  }).catch(function(e){ paToast('Error: '+e.message, true); });
-}
-
-function _paCerrarModalCompTurnoSiVacio() {
-  var lista = document.getElementById('compTurnoLista');
-  if (lista && lista.children.length === 0) {
-    var ov = document.getElementById('paModalCompTurno');
-    if (ov) ov.remove();
-  }
-}
-
-// ── Corrige la HE ya auto-generada del sábado cuando se confirma turno
-// completo (sábado+domingo): usa el horario normal de semana como
-// referencia en vez del horario corto de sábado. No toca HE ya
-// aprobada — solo la pendiente/auto-generada. No es retroactivo a
-// semanas anteriores, solo corre para el sábado recién confirmado.
-function _paCorregirHEsabadoTurno(empId, lastSat) {
-  if (!paDb || !PA.empresa || !empId || !lastSat) return;
-  var empObj = (PA.empleados||[]).find(function(e){ return e.id === empId; });
-  if (!empObj) return;
-  // Horario normal de semana del empleado (lunes como día representativo)
-  var _horSemana = _horarioDeEmp(empObj, 1);
-  if (!_horSemana || !_horSemana.horaEntrada || !_horSemana.horaSalida) return;
-
-  Promise.all([
-    paDb.collection('paMarcaciones').where('empresa','==',PA.empresa).where('empleadoId','==',empId).get(),
-    paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).where('empleadoId','==',empId).get()
-  ]).then(function(res) {
-    var marcSat = res[0].docs.map(function(d){ return d.data(); }).filter(function(r){ return r.fecha === lastSat; });
-    var entradaR = marcSat.find(function(r){ return r.tipo === 'entrada'; });
-    var salidaR  = marcSat.slice().reverse().find(function(r){ return r.tipo === 'salida' || r.tipo === 'salida_adicional'; });
-    if (!entradaR || !salidaR) return; // sin marcaciones completas ese sábado, nada que corregir
-
-    var calcCorregido = paCalcularHorasExtra(
-      _paToMs(entradaR.ts), _paToMs(salidaR.ts), lastSat,
-      { horaEntrada: _horSemana.horaEntrada, horaSalida: _horSemana.horaSalida },
-      empObj || null
-    );
-
-    var heDelSabado = res[1].docs.filter(function(d) {
-      var r = d.data();
-      return r.fecha === lastSat && r.origen === 'auto';
-    });
-    var heAprobadas  = heDelSabado.filter(function(d){ return d.data().estado === 'aprobado'; });
-    var hePendientes = heDelSabado.filter(function(d){ return d.data().estado !== 'aprobado'; });
-
-    if (heAprobadas.length > 0) {
-      console.warn('[CompFDS] HE del sábado '+lastSat+' de '+empId+' ya aprobada(s) — no se corrige automáticamente, requiere ajuste manual.');
-    }
-
-    var batch2 = paDb.batch();
-    hePendientes.forEach(function(d){ batch2.delete(d.ref); });
-
-    if (calcCorregido.diurna > 0) {
-      batch2.set(paDb.collection('paHorasExtra').doc(), {
-        empresa: PA.empresa, empleadoId: empId, empleadoNombre: empObj.nombre,
-        fecha: lastSat, tipo: 'diurna', horas: calcCorregido.diurna,
-        descripcion: 'Auto-corregido por turno de fin de semana (horario normal) — '+lastSat,
-        ts: Date.now(), estado: 'pendiente', origen: 'auto', folio: 'HE-AUTO-'+paGenId().toUpperCase()
-      });
-    }
-    if (calcCorregido.nocturna > 0) {
-      batch2.set(paDb.collection('paHorasExtra').doc(), {
-        empresa: PA.empresa, empleadoId: empId, empleadoNombre: empObj.nombre,
-        fecha: lastSat, tipo: 'nocturna', horas: calcCorregido.nocturna,
-        descripcion: 'Auto-corregido por turno de fin de semana (horario normal) — '+lastSat,
-        ts: Date.now(), estado: 'pendiente', origen: 'auto', folio: 'HE-AUTO-'+paGenId().toUpperCase()
-      });
-    }
-    if (hePendientes.length > 0 || calcCorregido.diurna > 0 || calcCorregido.nocturna > 0) {
-      batch2.commit().catch(function(e){ console.warn('[CompFDS] Error corrigiendo HE del sábado:', e.message); });
-    }
-  }).catch(function(e){ console.warn('[CompFDS] Error buscando datos para corrección:', e.message); });
-}
-
-function _paSkipCompFDS() {
-  // Solo cierra el modal esta sesión — vuelve a aparecer la próxima vez que abra
-  var ov = document.getElementById('paModalCompFDS');
-  if (ov) ov.remove();
-  paToast('Compensatorios pendientes de confirmar', false, 3000);
-}
+// (nov-2026) ELIMINADO: detección y asignación AUTOMÁTICA de compensatorios de fin de semana.
+// Los días compensatorios los asigna el administrador a mano (paAsignarCompensatorioManual),
+// y quién está de turno se define en Config → Turno de fin de semana.
 
 
 
@@ -11319,15 +10897,27 @@ function paGenerarReporte() {
     });
 
     // Agrupar HE por empleado
+    // Se suman en MINUTOS por día y franja, y a cada día/franja se le aplica el
+    // margen de 1–20 min (_heGracia); luego se pasan a horas sin redondear.
     var porEmp = {};
     docsHE.forEach(function(d) {
       if (!porEmp[d.empleadoId]) porEmp[d.empleadoId] = {
-        nombre:d.empleadoNombre, diurna:0, nocturna:0, feriado:0, finde:0, total:0, dias:{}
+        nombre:d.empleadoNombre, diurna:0, nocturna:0, feriado:0, finde:0, total:0, dias:{}, _min:{}
       };
-      porEmp[d.empleadoId][d.tipo] = (porEmp[d.empleadoId][d.tipo]||0) + (d.horas||0);
-      porEmp[d.empleadoId].total  += (d.horas||0);
-      if (!porEmp[d.empleadoId].dias[d.fecha]) porEmp[d.empleadoId].dias[d.fecha] = {diurna:0,nocturna:0};
-      porEmp[d.empleadoId].dias[d.fecha][d.tipo] = (porEmp[d.empleadoId].dias[d.fecha][d.tipo]||0)+(d.horas||0);
+      var m = (d.minutos != null) ? Number(d.minutos) : Math.round((d.horas||0) * 60);
+      var dm = porEmp[d.empleadoId]._min[d.fecha] || (porEmp[d.empleadoId]._min[d.fecha] = {});
+      dm[d.tipo] = (dm[d.tipo] || 0) + m;
+    });
+    Object.keys(porEmp).forEach(function(eid){
+      var e = porEmp[eid];
+      Object.keys(e._min).forEach(function(f){
+        var dm = e._min[f], dia = e.dias[f] = { diurna:0, nocturna:0 };
+        Object.keys(dm).forEach(function(t){
+          var h = _heGracia(dm[t]) / 60;
+          dia[t] = h; e[t] = (e[t] || 0) + h; e.total += h;
+        });
+      });
+      delete e._min;
     });
     // Agregar TODOS los empleados con marcaciones en el período (aunque no tengan HE aprobadas)
     Object.keys(marcaciones).forEach(function(empId) {
@@ -11951,10 +11541,10 @@ function paExportarExcel() {
         });
         try { wsAj.getRow(1).font = { bold:true }; [28,18,12,12,30,50,20,20].forEach(function(w,i){ wsAj.getColumn(i+1).width = w; }); } catch(_eAj) {}
       }
-      wsR.columns=[{width:14},{width:30},{width:12},{width:16},{width:12},{width:24},{width:10},{width:10},{width:10},{width:8},{width:8}];
+      wsR.columns=[{width:14},{width:30},{width:12},{width:16},{width:12},{width:24},{width:10},{width:10},{width:10},{width:8},{width:8},{width:16}];
       var r1=wsR.addRow(['RESUMEN DE HORAS EXTRA  '+data.desde+' AL '+data.hasta]);
-      wsR.mergeCells(1,1,1,11); r1.height=20; r1.getCell(1).font={bold:true,size:11};
-      var hR=wsR.addRow(['Codigo','Nombre','Codigo CC','Nombre CC','Cod Concepto','Nombre Concepto','Cantidad','total hrs','Monto','Nomina','canje']);
+      wsR.mergeCells(1,1,1,12); r1.height=20; r1.getCell(1).font={bold:true,size:11};
+      var hR=wsR.addRow(['Codigo','Nombre','Codigo CC','Nombre CC','Cod Concepto','Nombre Concepto','Cantidad','total hrs','Monto','Nomina','canje','Cantidad (decimal)']);
       hR.height=18; hR.eachCell(function(cell){_styleHdr(cell,NAVY,WHITE);});
       var tDiu=0,tNoc=0,tFer=0;
       empIds.forEach(function(eid,ei){
@@ -11971,14 +11561,14 @@ function paExportarExcel() {
           // 2.23 se leía como porcentaje; ahora se ve 2:14 y la suma sigue funcionando.
           // Cantidad = total del concepto − horas canjeadas por día libre (lo que se paga)
           var row=wsR.addRow([cod,e.nombre,'008-00-00','Mantenimiento',c[0],c[1],
-            _hXl(Math.max(0,c[2]-c[3])),_hXl(c[2]),0,'0001',_hXl(c[3])]);
+            _hXl(Math.max(0,c[2]-c[3])),_hXl(c[2]),0,'0001',_hXl(c[3]),Math.max(0,c[2]-c[3])]);   // decimal sin redondear
           row.height=14; row.eachCell(function(cell,ci){_styleData(cell,bg,ci>2); if(ci===7||ci===8||ci===11) cell.numFmt='[h]:mm';});
         });
         tDiu+=Math.max(0,(e.diurna||0)-(_cj.diurna||0)); tNoc+=Math.max(0,(e.nocturna||0)-(_cj.nocturna||0)); tFer+=(e.feriado||0);
       });
       wsR.addRow([]);
       [['Total Horas Diurnas',tDiu],['Total Horas Nocturnas',tNoc],['Total de días festivo',tFer]].forEach(function(t){
-        var tr=wsR.addRow(['','','','','',t[0],'',_hXl(t[1])]);
+        var tr=wsR.addRow(['','','','','',t[0],'',_hXl(t[1]),'','','',t[1]]);
         tr.height=16; _styleHdr(tr.getCell(6),BLUE,WHITE); tr.getCell(8).numFmt='[h]:mm';
         wsR.mergeCells(tr.number,6,tr.number,7); _styleHdr(tr.getCell(8),BLUE,WHITE);
       });
@@ -12224,24 +11814,7 @@ function paAprobarHorasExtra(docId, empId, horas, btn) {
   paConfirm('¿Aprobar ' + paHorasLegible(horas) + ' de horas extra?', function() {
   paDb.collection('paHorasExtra').doc(docId).update({ estado: 'aprobado', aprobadoPor: _paQuien(), aprobadoTs: Date.now() })
     .then(function() {
-      // Sumar al saldo acumulado del empleado — consulta en vivo, no
-      // confía en PA._pinsDocMap (puede faltar si el empleado no tiene
-      // PIN asignado todavía). Si hay más de un documento paPins para
-      // este empleado, se suma solo al primero para no duplicar el saldo.
-      return paDb.collection('paPins').where('empresa','==',PA.empresa).where('empleadoId','==',empId).get()
-        .then(function(snap) {
-          if (snap.empty) {
-            return paDb.collection('paPins').add({
-              empresa: PA.empresa, empleadoId: empId, horasExtraAcum: horas
-            });
-          }
-          var doc = snap.docs[0];
-          var current = parseFloat(doc.data().horasExtraAcum || 0);
-          return doc.ref.update({ horasExtraAcum: current + horas });
-        });
-    })
-    .then(function() {
-      paToast('✅ Horas extra aprobadas — saldo actualizado');
+      paToast('✅ Horas extra aprobadas');
       _paQuitarTarjetaHE(btn, empId);
     }).catch(function(e){ paToast('Error: '+e.message, true); });
   });
@@ -12342,7 +11915,6 @@ function paCrearEmpleado() {
   var empSel = document.getElementById('neEmpSel');
   var pin = (document.getElementById('nePin') || {}).value || '';
   var diasVac = parseInt((document.getElementById('neDiasVac') || {}).value || 15);
-  var horasExt = parseFloat((document.getElementById('neHorasExt') || {}).value || 0);
   var fechaContrato = (document.getElementById('neFechaContrato') || {}).value || '';
   
   var empId = empSel ? empSel.value : '';
@@ -12352,9 +11924,8 @@ function paCrearEmpleado() {
   var docData = {
     empresa: PA.empresa,
     empleadoId: empId,
-    pin: String(pin),
+    pin: String(pin), pinInicial: true,          // PIN del admin = temporal; al entrar recibe su PIN personal
     diasVacDisp: diasVac,
-    horasExtraAcum: horasExt,
     fechaContratacion: fechaContrato,
     _ca: Date.now()
   };
@@ -12380,12 +11951,11 @@ function paEditarEmp(empId) {
   var newPin = prompt('Nuevo PIN para ' + emp.nombre + ' (dejar vacío para no cambiar):', emp.pin||'');
   if (newPin === null) return;
   var newDias = prompt('Días de vacaciones disponibles:', emp.diasVacacionesDisponibles || 15);
-  var newHoras = prompt('Horas extra acumuladas:', emp.horasExtraAcum || 0);
   
   var updates = { empresa: PA.empresa, empleadoId: empId };
-  if (newPin && newPin.length >= 4) updates.pin = String(newPin);
+  // PIN puesto por el admin = temporal: al entrar, el empleado recibe su PIN personal
+  if (newPin && newPin.length >= 4 && String(newPin) !== String(emp.pin||'')) { updates.pin = String(newPin); updates.pinInicial = true; updates.pinTemporalTs = Date.now(); }
   if (newDias !== null && !isNaN(parseInt(newDias, 10))) updates.diasVacDisp = parseInt(newDias, 10);
-  if (newHoras !== null && !isNaN(parseFloat(newHoras))) updates.horasExtraAcum = parseFloat(newHoras);
   
   var existingDocId = PA._pinsDocMap && PA._pinsDocMap[empId];
   var promise = existingDocId
@@ -12401,7 +11971,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-F';
+var PA_VERSION = 'v2026-11-29-G';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -14133,11 +13703,8 @@ function _paAplicarCambioMarc(id, s) {
 
 // ── 2) AJUSTES DE HORAS EXTRA ──────────────────────────────────────
 function _paSumarSaldoHE(empId, horas) {
-  return paDb.collection('paPins').where('empresa','==',PA.empresa).where('empleadoId','==',empId).get().then(function(snap){
-    if (snap.empty) return paDb.collection('paPins').add({ empresa:PA.empresa, empleadoId:empId, horasExtraAcum: Math.max(0, horas) });
-    var doc = snap.docs[0], cur = parseFloat(doc.data().horasExtraAcum || 0);
-    return doc.ref.update({ horasExtraAcum: Math.max(0, Math.round((cur + horas) * 100) / 100) });
-  });
+  // (nov-2026) Ya no existe el acumulado horasExtraAcum: el saldo se calcula de las HE aprobadas.
+  return Promise.resolve();
 }
 
 function paVerHojaAjustes() {
