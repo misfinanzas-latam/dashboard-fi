@@ -2171,6 +2171,7 @@ function paLoadEmpleados(callback) {
         if (cfg.horariosEmp)  PA.horariosEmp  = cfg.horariosEmp;
         if (cfg.horariosEmp || cfg.horariosRol) PA._configCargado = true;
         if (cfg.periodoHE)    PA.periodoHE    = cfg.periodoHE;
+        PA.turnosFinde = cfg.turnosFinde || {};
       }
       if (!PA.feriados.length) {
         var yr = new Date().getFullYear();
@@ -3415,33 +3416,35 @@ function _cargarIncapacidades() {
     });
 }
 
-// Clasifica minutos de un rango como diurnos o nocturnos
-// Diurna:   5:01 AM (301 min) – 7:00 PM (1200 min)
-// Nocturna: 7:01 PM (1201 min) – 5:00 AM (300 min, siguiente día)
-var HE_DIURNA_INI  = 5 * 60 + 1;   // 5:01 AM = 301
-var HE_DIURNA_FIN  = 19 * 60;       // 7:00 PM = 1140
-var HE_NOCT_FIN    = 5 * 60;        // 5:00 AM = 300
-
-function _heMinsDiurna(desdeMin, hastaMin) {
-  // minutos del rango [desdeMin, hastaMin) que caen en diurno (301-1140)
-  var s = Math.max(desdeMin, HE_DIURNA_INI);
-  var e = Math.min(hastaMin, HE_DIURNA_FIN);
-  return Math.max(0, e - s);
+// ════════════════════════════════════════════════════════════════════
+//  MOTOR DE HORAS EXTRA (v2026-11-29) — reglas acordadas con Ing. Villanueva
+//  · Franjas: DIURNA 06:00–19:00 · NOCTURNA 19:00–06:00 (Código de Trabajo).
+//  · Entrada: hasta 60 min antes del horario → se toma la hora del horario
+//    (7:xx → 08:00); 6:00–6:59 se respeta; antes de 06:00 → hora del horario.
+//  · Las extras empiezan en: entrada + jornada del horario (incluye 1h de
+//    almuerzo entre semana) + exceso de almuerzo real sobre 1h.
+//    Sábado (jornada corta): +1h de almuerzo solo si sale después de 15:00.
+//  · Domingo: se toma la jornada normal de semana (8h + 1h almuerzo);
+//    lo que pase de ahí es extra (además de su día compensatorio).
+//  · Día no laborable en su horario: todo es extra (menos almuerzo si aplica).
+//  · Cena: si hay nocturna y sale después de 21:00 (o pasa medianoche) → −1h nocturna.
+//  · Más de 16h brutas = error de marcación → 0 HE y bandera excesoJornada.
+//  · Sin márgenes de minutos y SIN REDONDEO: se guardan minutos exactos.
+// ════════════════════════════════════════════════════════════════════
+var HE_DIURNA_INI = 6 * 60;    // 06:00
+var HE_DIURNA_FIN = 19 * 60;   // 19:00
+var HE_NOCT_FIN   = 6 * 60;    // 06:00 (fin de la franja nocturna)
+// Minutos de [desde, hasta) (pueden pasar de 1440) por franja
+function _heSplitMin(desdeMin, hastaMin) {
+  var d = 0, n = 0;
+  for (var x = desdeMin; x < hastaMin; x++) {
+    var h = ((x % 1440) + 1440) % 1440;
+    if (h >= HE_DIURNA_INI && h < HE_DIURNA_FIN) d++; else n++;
+  }
+  return { d: d, n: n };
 }
-
-function _heMinsNocturna(desdeMin, hastaMin) {
-  // minutos en nocturno: 0-300 (madrugada) y 1141-1440+ (noche)
-  var mins = 0;
-  // Madrugada: 0:00 – 5:00 AM
-  var s1 = Math.max(desdeMin, 0);
-  var e1 = Math.min(hastaMin, HE_NOCT_FIN);
-  mins += Math.max(0, e1 - s1);
-  // Noche: 7:01 PM en adelante
-  var s2 = Math.max(desdeMin, HE_DIURNA_FIN + 1);
-  var e2 = hastaMin;
-  mins += Math.max(0, e2 - s2);
-  return mins;
-}
+function _heMinsDiurna(desdeMin, hastaMin)   { return _heSplitMin(desdeMin, hastaMin).d; }
+function _heMinsNocturna(desdeMin, hastaMin) { return _heSplitMin(desdeMin, hastaMin).n; }
 
 function _fmtHoraES_G(ts) {
   if (!ts) return '';
@@ -3449,171 +3452,113 @@ function _fmtHoraES_G(ts) {
   return String(h.horas).padStart(2,'0') + ':' + String(h.minutos).padStart(2,'0');
 }
 
-function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverride) {
-  // Domingo trabajado en TURNO no genera HE — se compensa con día libre
+// Sábado del fin de semana al que pertenece una fecha (sáb → sí mismo, dom → día anterior)
+function _paSabadoDeFinde(fecha) {
+  var d = new Date(fecha + 'T12:00:00'), w = d.getDay();
+  if (w === 0) d.setDate(d.getDate() - 1); else if (w !== 6) return null;
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function _paEsTurnoFinde(empId, fecha) {
+  var sab = _paSabadoDeFinde(fecha); if (!sab) return false;
+  var t = (PA.turnosFinde || {})[sab];
+  return !!(t && t.empIds && t.empIds.indexOf(empId) >= 0);
+}
+
+// opts (opcional): { almuerzoMin: minutos reales de almuerzo registrados }
+function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverride, opts) {
+  opts = opts || {};
   function toMin(ts) {
-    // Usar El Salvador timezone (no del dispositivo)
     var _h = _hmsDesdeMedianocheES(typeof ts==='number'?ts:Number(ts));
     return _h.horas * 60 + _h.minutos;
   }
+  function hm(s) { return parseInt(String(s).split(':')[0],10)*60 + parseInt(String(s).split(':')[1]||0,10); }
+  function cero(extra) {
+    return Object.assign({ diurna:0, nocturna:0, total:0, minDiurna:0, minNocturna:0,
+      esSabado:esSabado, esDomingo:esDomingo, esTurno:!!refOverride,
+      minutosRetraso:0, descuentoDiaCompleto:false, descuentoJornada:false }, extra||{});
+  }
+  var dia = new Date(fecha + 'T12:00:00').getDay(); // 0=Dom, 6=Sab
+  var esSabado = dia === 6, esDomingo = dia === 0;
 
-  var dia = new Date(fecha + 'T12:00:00').getDay(); // 0=Dom,6=Sab
-  var esSabado  = dia === 6;
-  var esDomingo = dia === 0;
+  var minE = toMin(entradaTs), minS = toMin(salidaTs);
+  if (minS <= minE) minS += 1440;
+  var bruto = minS - minE;
+  if (bruto > 16 * 60) return cero({ excesoJornada: true, minutosBrutos: bruto });
 
+  var _emp = empOverride || PA.empleado;
+  var _hor = _horarioDeEmp(_emp, dia);
+  // ── Turno de fin de semana ASIGNADO por el admin (paConfig.turnosFinde) ──
+  // Ya no se adivina quién estuvo de turno: solo cuenta quien el admin asignó.
+  //  · De turno: sábado = jornada normal de semana; domingo = jornada normal de
+  //    semana (8h + 1h almuerzo) y lo que pase es extra (+ su compensatorio).
+  //  · Sin turno: sábado = jornada corta normal; domingo = día no laborable
+  //    (todo es extra) y se marca para revisión.
+  var _deTurno = (esSabado || esDomingo) && _emp && _paEsTurnoFinde(_emp.id, fecha);
+  var _domSinTurno = false;
   if (esDomingo) {
-    return { diurna:0, nocturna:0, total:0, esSabado:false, esDomingo:true, esTurno:true };
+    // ¿Tiene un horario PROPIO para el domingo (configurado por día)? Si no, el
+    // horario que devuelve _horarioDeEmp es el general de semana y no cuenta.
+    var _hdCfg = _emp && PA.horariosEmp && PA.horariosEmp[_emp.id] && PA.horariosEmp[_emp.id].horarioDias && PA.horariosEmp[_emp.id].horarioDias['0'];
+    var _hDom = !!(_hdCfg && _hdCfg.trabaja !== false && _hor && _hor.horaEntrada && _hor.horaSalida);
+    if (_deTurno || _hDom) { if (!_hDom) _hor = _horarioDeEmp(_emp, 1); }
+    else { _hor = Object.assign({}, _horarioDeEmp(_emp, 1) || {}, { trabaja: false }); _domSinTurno = true; }
   }
-
-  var minE = toMin(entradaTs);
-  var minS = toMin(salidaTs);
-  if (minS <= minE) minS += 24 * 60;
-
-  // Usar horario individual por día > plano > rol > global
-  // El horario debe ser el del DUENO de la marcacion, no el de la sesion
-  // abierta en el dispositivo. Antes se usaba siempre PA.empleado: si
-  // alguien marcaba en un aparato con la sesion de otro (tablet
-  // compartida, sesion no cerrada), se le aplicaba el horario ajeno y
-  // las horas extra salian disparatadas.
-  var _empCalc = empOverride || PA.empleado;
-  var _hor = _horarioDeEmp(_empCalc, dia);
-
-  // Sin horario configurado → no se puede calcular HE, devolver 0
-  if (!_hor) {
-    return { diurna:0, nocturna:0, total:0, esSabado:esSabado, esDomingo:false, esTurno:false,
-             minutosRetraso:0, descuentoDiaCompleto:false, descuentoJornada:false, sinHorario:true };
+  if (esSabado && _deTurno && !refOverride) {
+    var _hSem = _horarioDeEmp(_emp, 1);
+    if (_hSem && _hSem.horaEntrada && _hSem.horaSalida) refOverride = { horaEntrada: _hSem.horaEntrada, horaSalida: _hSem.horaSalida };
   }
+  if (!_hor) return cero({ sinHorario: true });
 
-  // ── Día no programado ─────────────────────────────────────────
-  // Si el empleado tiene horarioDias y ese día tiene trabaja:false,
-  // TODAS las horas son jornada extraordinaria no programada
-  if (_hor && _hor.trabaja === false) {
-    var minsTrabajados = minS - minE;
-    var hrsTrabajados  = Math.round(minsTrabajados / 60 * 100) / 100;
-    var esNoche = minE < 360 || minS > 1320; // antes 6am o después 10pm
-    return {
-      diurna:   esNoche ? 0 : hrsTrabajados,
-      nocturna: esNoche ? hrsTrabajados : 0,
-      total:    hrsTrabajados,
-      esSabado: esSabado,
-      esDomingo: false,
-      esTurno:  false,
-      esNoProgramado: true,   // ← bandera especial
-      minutosRetraso: 0,
-      descuentoDiaCompleto: false,
-      descuentoJornada: false
-    };
-  }
-  var ini, fin;
-  if (esSabado) {
-    // Turno confirmado (sábado+domingo trabajados): el sábado se trata
-    // como si fuera un día normal de semana (ej. 8-5), no con el horario
-    // corto de sábado — así lo que caiga dentro de ese horario no genera HE.
-    var hSabIni = (refOverride && refOverride.horaEntrada) || _hor.sabadoEntrada || _hor.horaEntrada || null; if (!hSabIni) return {diurna:0,nocturna:0,total:0,esSabado:true,esDomingo:false,esTurno:false,minutosRetraso:0,descuentoDiaCompleto:false,descuentoJornada:false};
-    var hSabFin = (refOverride && refOverride.horaSalida)  || _hor.sabadoSalida  || _hor.horaSalida  || null; if (!hSabFin) return {diurna:0,nocturna:0,total:0,esSabado:true,esDomingo:false,esTurno:false,minutosRetraso:0,descuentoDiaCompleto:false,descuentoJornada:false};
-    ini = parseInt(hSabIni.split(':')[0]) * 60 + parseInt(hSabIni.split(':')[1] || 0);
-    fin = parseInt(hSabFin.split(':')[0]) * 60 + parseInt(hSabFin.split(':')[1] || 0);
+  var almReal = (opts.almuerzoMin != null && opts.almuerzoMin > 0) ? opts.almuerzoMin : 0;
+  var almuerzoDia = function(salidaMin, sabadoCorto) {
+    if (sabadoCorto) return salidaMin > 15 * 60 ? Math.max(60, almReal) : 0;
+    return Math.max(60, almReal);
+  };
+
+  var ini, fin, inicioExtra, esNoProg = false, entradaAntes6 = false, retraso = 0;
+  var sabCorto = esSabado && !refOverride;
+
+  if (_hor.trabaja === false) {
+    // Día no laborable: todo es extra, descontando el almuerzo del día si aplica
+    esNoProg = true;
+    var alm0 = (esDomingo || bruto <= 5 * 60) ? 0 : almuerzoDia(minS, esSabado);   // domingo: sin almuerzo
+    inicioExtra = minE + alm0;
   } else {
-    var hIni = _hor.horaEntrada || null; if (!hIni) return {diurna:0,nocturna:0,total:0,esSabado:false,esDomingo:false,esTurno:false,minutosRetraso:0,descuentoDiaCompleto:false,descuentoJornada:false};
-    var hFin = _hor.horaSalida  || null; if (!hFin) return {diurna:0,nocturna:0,total:0,esSabado:false,esDomingo:false,esTurno:false,minutosRetraso:0,descuentoDiaCompleto:false,descuentoJornada:false};
-    ini = parseInt(hIni.split(':')[0]) * 60 + parseInt(hIni.split(':')[1] || 0);
-    fin = parseInt(hFin.split(':')[0]) * 60 + parseInt(hFin.split(':')[1] || 0);
-  }
-
-  // ── Horario imposible: la salida no puede ser anterior a la entrada ──
-  // Un horario como 07:00-04:00 (error de captura tipico: 4 p.m. escrito
-  // como 04:00) hacia que TODA la jornada se contara como extra, porque
-  // el codigo asumia que el empleado ya habia "salido" a las 4 a.m.
-  // Ante un horario asi no se inventan horas extra: se devuelve 0 con una
-  // bandera para que el administrador lo corrija.
-  if (fin <= ini) {
-    return { diurna:0, nocturna:0, total:0,
-             esSabado:esSabado, esDomingo:false, esTurno:false,
-             minutosRetraso:0, descuentoDiaCompleto:false, descuentoJornada:false,
-             horarioInvalido:true };
-  }
-
-  // ── Retraso real de entrada ────────────────────────────────────────
-  // minE puede ser mayor a ini (llegó tarde) o menor (llegó antes)
-  var minutosRetraso = minE > ini ? minE - ini : 0;
-
-  // ── Reglas de descuento por retraso ───────────────────────────────
-  // >= 3 horas tarde (180 min) → descuento de día completo
-  if (minutosRetraso >= 180) {
-    return {
-      diurna:0, nocturna:0, total:0,
-      esSabado:esSabado, esDomingo:false, esTurno:false,
-      minutosRetraso: minutosRetraso,
-      descuentoDiaCompleto: true,
-      descuentoJornada: false
-    };
-  }
-  // >= 2 horas tarde (120 min) → descuento de horas de jornada normal
-  if (minutosRetraso >= 120) {
-    return {
-      diurna:0, nocturna:0, total:0,
-      esSabado:esSabado, esDomingo:false, esTurno:false,
-      minutosRetraso: minutosRetraso,
-      descuentoDiaCompleto: false,
-      descuentoJornada: true
-    };
-  }
-
-  var extraDiurna = 0, extraNocturna = 0;
-
-  // HE antes del horario normal (llegó temprano)
-  // Regla: los primeros 20 minutos antes de la hora de entrada NO
-  // cuentan como hora extra (se descartan, no se aprueban ni se
-  // registran). Si llegó MÁS de 20 min antes, el tiempo COMPLETO
-  // cuenta como extra (no se le resta el margen de 20 min).
-  var HE_GRACIA_ENTRADA_MIN = 20;
-  if (minE < ini) {
-    var _minsTemprano = ini - minE;
-    if (_minsTemprano > HE_GRACIA_ENTRADA_MIN) {
-      extraDiurna   += _heMinsDiurna(minE, ini);
-      extraNocturna += _heMinsNocturna(minE, ini);
+    var hIni = (refOverride && refOverride.horaEntrada) || (sabCorto && _hor.sabadoEntrada) || _hor.horaEntrada;
+    var hFin = (refOverride && refOverride.horaSalida)  || (sabCorto && _hor.sabadoSalida)  || _hor.horaSalida;
+    if (!hIni || !hFin) return cero({ sinHorario: true });
+    ini = hm(hIni); fin = hm(hFin);
+    if (fin <= ini) return cero({ horarioInvalido: true });
+    var eAdj = minE;
+    if (minE < ini) {
+      if (minE >= ini - 60) eAdj = ini;            // 7:xx → 08:00
+      else if (minE >= 6 * 60) eAdj = minE;        // 6:00–6:59 se respeta
+      else { eAdj = ini; entradaAntes6 = true; }   // antes de 06:00
     }
-    // Si _minsTemprano <= 20, se descarta por completo — no se suma nada.
+    retraso = minE > ini ? minE - ini : 0;
+    var jornada = fin - ini;                         // incluye 1h de almuerzo entre semana
+    var extraAlm = sabCorto ? almuerzoDia(minS, true) : Math.max(0, almReal - 60);
+    inicioExtra = eAdj + jornada + extraAlm;
   }
 
-  // HE después del horario normal
-  // Si llegó tarde, el tiempo de tardanza se COMPENSA con las HE diurnas
-  // (el empleado "paga" su retraso trabajando de más al final)
-  var minsAfterEnd   = minS > fin ? minS - fin : 0;
-  var minsCompensados = Math.max(0, minsAfterEnd - minutosRetraso); // retraso absorbe HE diurna
+  if (minS <= inicioExtra) return cero({ minutosRetraso: retraso, esNoProgramado: esNoProg, entradaAntes6: entradaAntes6,
+    descuentoDiaCompleto: retraso >= 180, descuentoJornada: retraso >= 120 && retraso < 180 });
 
-  // Regla: los primeros 15 minutos después de la hora de salida NO
-  // cuentan como hora extra (se descartan). Si se queda MÁS de 15 min
-  // (ya neto de la compensación por tardanza), el tiempo COMPLETO
-  // cuenta como extra — no se le resta el margen de 15 min.
-  var HE_GRACIA_SALIDA_MIN = 15;
-  if (minsCompensados <= HE_GRACIA_SALIDA_MIN) {
-    minsCompensados = 0;
-  }
-  var finAjustado     = fin + minsCompensados;
-
-  // Nota: el tiempo de tardanza reduce las HE netas (el empleado llegó tarde,
-  // esos minutos de "extra" solo cubren el retraso), pero la tardanza
-  // siempre cuenta para el ciclo de amonestaciones — no hay exención.
-
-  if (minsCompensados > 0) {
-    extraDiurna   += _heMinsDiurna(fin, finAjustado);
-    extraNocturna += _heMinsNocturna(fin, finAjustado);
-  }
-
-  var horasDiurna   = Math.round(extraDiurna   / 60 * 100) / 100;
-  var horasNocturna = Math.round(extraNocturna  / 60 * 100) / 100;
-
+  var sp = _heSplitMin(inicioExtra, minS);
+  var cena = 0;
+  if (sp.n > 0 && minS > 21 * 60) { cena = Math.min(60, sp.n); sp.n -= cena; }
   return {
-    diurna:   horasDiurna,
-    nocturna: horasNocturna,
-    total:    Math.round((horasDiurna + horasNocturna) * 100) / 100,
-    esSabado:  esSabado,
-    esDomingo: false,
-    esTurno:   !!refOverride,
-    minutosRetraso:     minutosRetraso,
-    descuentoDiaCompleto: false,
-    descuentoJornada:     false
+    diurna:   sp.d / 60,
+    nocturna: sp.n / 60,
+    total:    (sp.d + sp.n) / 60,
+    minDiurna: sp.d, minNocturna: sp.n, minCena: cena,
+    inicioExtraMin: inicioExtra,
+    esSabado: esSabado, esDomingo: esDomingo, esTurno: !!refOverride || !!_deTurno,
+    deTurnoFinde: !!_deTurno, domingoSinTurno: _domSinTurno,
+    esNoProgramado: esNoProg, entradaAntes6: entradaAntes6,
+    minutosRetraso: retraso,
+    descuentoDiaCompleto: retraso >= 180,
+    descuentoJornada: retraso >= 120 && retraso < 180
   };
 }
 
@@ -3884,7 +3829,21 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
     // del viernes, no con el del sabado (que puede ser distinto o mas
     // corto), o el calculo de horas extra sale mal aunque la entrada ya
     // se haya encontrado bien.
-    var calc = paCalcularHorasExtra(entradaTs, salidaDocData.ts, fechaEntradaReal || hoy, null, _empAR || null);
+    // La HE pertenece al día en que EMPEZÓ el turno (un turno que pasa la
+    // medianoche no debe caer en el día siguiente ni en otra quincena).
+    var fechaHE = fechaEntradaReal || hoy;
+    // Almuerzo real registrado ese día (para correr el inicio de las extras si pasó de 1h)
+    var _almMin = null;
+    try {
+      var _ms = (PA.marcacionesHoy || []).filter(function(m){ return m.empleadoId === empId || !m.empleadoId; })
+                                         .filter(function(m){ return m.fecha === fechaHE; });
+      var _aS = _ms.find(function(m){ return m.tipo === 'almuerzo_salida'; });
+      var _aR = _ms.find(function(m){ return m.tipo === 'almuerzo_regreso'; });
+      if (_aS && _aR && !(_aS.estadoPuntualidad === 'auto' && _aR.estadoPuntualidad === 'auto')) {
+        _almMin = Math.max(0, Math.round((_paToMs(_aR.ts) - _paToMs(_aS.ts)) / 60000));
+      }
+    } catch(eAlm) {}
+    var calc = paCalcularHorasExtra(entradaTs, salidaDocData.ts, fechaHE, null, _empAR || null, { almuerzoMin: _almMin });
 
     // ── Amonestación en la 4ª tardanza de la quincena ────────────────
     // La llegada tarde siempre cuenta, sin exención por horas extra.
@@ -3989,14 +3948,18 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
     }
     var _horaE = _fmtHoraES(entradaTs);
     var _horaS = _fmtHoraES(salidaDocData.ts);
-    var _descBase = (entradaTipo === 'entrada_adicional' ? 'Trabajo adicional — jornada ' : 'Auto-calculado — jornada ') + hoy;
+    var _descBase = (entradaTipo === 'entrada_adicional' ? 'Trabajo adicional — jornada ' : 'Auto-calculado — jornada ') + fechaHE;
+    if (calc.minCena) _descBase += ' · −' + calc.minCena + ' min de cena';
+    if (calc.deTurnoFinde) _descBase += ' · 🔁 de turno de fin de semana';
+    if (calc.domingoSinTurno) _descBase += ' · ⚠️ DOMINGO SIN TURNO ASIGNADO — se contó la jornada completa; si estaba de turno, asígnalo en Config → Turno de fin de semana';
+    if (calc.entradaAntes6) _descBase += ' · ⚠️ entrada antes de 06:00 tomada como hora de horario';
     // Si el día estaba marcado como NO laborable en el horario del
     // empleado, la jornada COMPLETA se contó como extra — eso puede ser
     // correcto (trabajó su día libre) o un error de configuración del
     // horario. Dejarlo explícito para que el admin lo detecte al instante
     // (caso real: 11h "extra" porque el viernes quedó con trabaja:false
     // en el horario individual, teniendo horario normal 8-5).
-    if (calc.esNoProgramado) {
+    if (calc.esNoProgramado && !calc.domingoSinTurno) {
       _descBase += ' · ⚠️ DÍA NO LABORABLE según su horario — se contó la jornada completa. Si su horario real sí incluye este día, corrígelo en "Horario asignado" y rechaza esta HE.';
     }
 
@@ -4005,7 +3968,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
       registros.push({
         empresa: PA.empresa, empleadoId: empId,
         empleadoNombre: salidaDocData.empleadoNombre,
-        fecha: hoy, tipo: 'diurna', horas: calc.diurna,
+        fecha: fechaHE, tipo: 'diurna', horas: calc.diurna, minutos: calc.minDiurna,
         horaEntrada: _horaE, horaSalida: _horaS,
         esNoProgramado: !!calc.esNoProgramado,
         descripcion: _descBase,
@@ -4017,7 +3980,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
       registros.push({
         empresa: PA.empresa, empleadoId: empId,
         empleadoNombre: salidaDocData.empleadoNombre,
-        fecha: hoy, tipo: 'nocturna', horas: calc.nocturna,
+        fecha: fechaHE, tipo: 'nocturna', horas: calc.nocturna, minutos: calc.minNocturna,
         horaEntrada: _horaE, horaSalida: _horaS,
         esNoProgramado: !!calc.esNoProgramado,
         descripcion: _descBase,
@@ -4035,7 +3998,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
     paDb.collection('paHorasExtra')
       .where('empresa','==',PA.empresa)
       .where('empleadoId','==',empId)
-      .where('fecha','==',hoy)
+      .where('fecha','==',fechaHE)
       .where('estado','==','pendiente')
       .get()
       .then(function(snapExist) {
@@ -4049,7 +4012,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
           if (existentesPorTipo[r.tipo]) {
             // Ya existe una pendiente auto para ese día+tipo — actualizar
             // en vez de duplicar.
-            return existentesPorTipo[r.tipo].update({ horas: r.horas, descripcion: r.descripcion, ts: r.ts });
+            return existentesPorTipo[r.tipo].update({ horas: r.horas, minutos: r.minutos, descripcion: r.descripcion, ts: r.ts });
           }
           return paDb.collection('paHorasExtra').add(r);
         });
@@ -5121,35 +5084,9 @@ function paInitCanje() {
   if (!paDb || !empId) return;
 
   // Cargar HE diurnas aprobadas y canjes para calcular saldo real
-  Promise.all([
-    paDb.collection('paHorasExtra').where('empleadoId','==',empId).get(),
-    paDb.collection('paCanjes').where('empleadoId','==',empId).get()
-  ]).then(function(results){
-    var totalDiurna = 0; var totalNocturna = 0;
+  _paGetSaldoPeriodo(empId).then(function(sal){
     var pHE = PA.periodoHE || {};
-    // Solo HE aprobadas dentro del periodo activo
-    results[0].forEach(function(d){
-      var r = d.data();
-      if (r.empresa !== PA.empresa || r.estado !== 'aprobado') return;
-      if (pHE.desde && r.fecha && r.fecha < pHE.desde) return;
-      if (pHE.hasta && r.fecha && r.fecha > pHE.hasta) return;
-      if (r.tipo === 'diurna')   totalDiurna   += parseFloat(r.horas||0);
-      if (r.tipo === 'nocturna') totalNocturna += parseFloat(r.horas||0);
-    });
-    // Canjes ejecutados dentro del periodo activo
-    results[1].forEach(function(d){
-      var c = d.data();
-      if (c.empresa !== PA.empresa) return;
-      if (c.tipo === 'canje_he' && c.estado === 'ejecutado') {
-        if (pHE.desde && c.fechaEjecucion && c.fechaEjecucion < pHE.desde) return;
-        if (pHE.hasta && c.fechaEjecucion && c.fechaEjecucion > pHE.hasta) return;
-        if (c.tipo_he === 'diurna')   totalDiurna   = Math.max(0, totalDiurna   - parseFloat(c.horasHE||0));
-        if (c.tipo_he === 'nocturna') totalNocturna = Math.max(0, totalNocturna - parseFloat(c.horasHE||0));
-        return;
-      }
-      if (c.estado === 'canjeado_sin_fecha' || c.estado === 'asignado')
-        totalDiurna = Math.max(0, totalDiurna - parseFloat(c.horasCanje||0));
-    });
+    var totalDiurna = sal.diurna, totalNocturna = sal.nocturna;
     var disponible = Math.max(0, totalDiurna + totalNocturna);
     PA._canjeDisponible    = disponible;
     PA._canjeSaldoDiurna   = totalDiurna;
@@ -5263,12 +5200,16 @@ function paSolicitarCanje() {
   var disponible = PA._canjeDisponible || 0;
   if (horas > disponible){ paToast('Solo tienes '+disponible.toFixed(1)+'h disponibles',true); return; }
 
-  var horasLibres = horas * 2;
+  var _hNoc  = Math.min(horas, PA._canjeSaldoNocturna || 0);
+  var _hDiur = horas - _hNoc;
+  var horasLibres = _hDiur * 2 + _hNoc * 2.25;
   paDb.collection('paCanjes').add({
     empresa:PA.empresa,
     empleadoId:PA.empleado.id,
     empleadoNombre:PA.empleado.nombre,
-    horasCanje:horas, horasLibres:horasLibres,
+    horasCanje:horas, horasHE:horas, horasDiur:_hDiur, horasNoc:_hNoc,
+    tipo_he: (_hNoc > 0 && _hDiur > 0) ? 'mixto' : (_hNoc > 0 ? 'nocturna' : 'diurna'),
+    horasLibres:horasLibres,
     diasLibres:Math.floor(horasLibres/8),
     fechaLibre:fecha, fechaInicio:fecha,
     motivo: mot||'Solicitud canje horas extra diurnas',
@@ -9219,36 +9160,56 @@ function _paSkipCompFDS() {
 // Helper: calcular saldo HE filtrado por período activo
 // Retorna Promise → {diurna: X, nocturna: Y} (horas netas disponibles)
 // ══════════════════════════════════════════════════════════════════
-function _paGetSaldoPeriodo(empId) {
-  var pHE = PA.periodoHE || {};
+// ════════════════════════════════════════════════════════════════════
+//  SALDO DE HE PARA CANJE — UNA SOLA FÓRMULA (v2026-11-29)
+//  saldo = HE APROBADAS del período activo − canjes del período que
+//  consumen horas (ejecutado, asignado, canjeado_sin_fecha y también
+//  pendiente_aprobacion, que RESERVA el saldo para que no se pida dos veces).
+//  Los días compensatorios de turno (esCompensatorio) NO consumen HE.
+//  La fecha de un canje = fechaEjecucion → fechaAprobacion → fecha de creación.
+// ════════════════════════════════════════════════════════════════════
+var _PA_CANJE_CONSUME = { ejecutado:1, asignado:1, canjeado_sin_fecha:1, pendiente_aprobacion:1 };
+function _paFechaCanje(c) {
+  if (c.fechaEjecucion) return c.fechaEjecucion;
+  if (c.fechaAprobacion) return c.fechaAprobacion;
+  var ms = _paToMs(c.ts); if (!ms) return '';
+  return new Date(ms - 6*3600000).toISOString().slice(0,10);   // fecha El Salvador
+}
+function _paHorasDeCanje(c) {   // horas de HE que consume → {d, n}
+  if (!c || c.esCompensatorio) return { d:0, n:0 };
+  if (c.horasDiur != null || c.horasNoc != null) return { d: parseFloat(c.horasDiur||0), n: parseFloat(c.horasNoc||0) };
+  if (c.horasHE)    return c.tipo_he === 'nocturna' ? { d:0, n: parseFloat(c.horasHE) } : { d: parseFloat(c.horasHE), n:0 };
+  if (c.horasCanje) return { d: parseFloat(c.horasCanje), n:0 };
+  return { d:0, n:0 };
+}
+function _paEnPeriodo(f, p) { p = p || PA.periodoHE || {}; if (!f) return true; if (p.desde && f < p.desde) return false; if (p.hasta && f > p.hasta) return false; return true; }
+function _paSaldoDesdeDocs(heDocs, canjeDocs, excluirId, periodo) {
+  var d = 0, n = 0, rd = 0, rn = 0;
+  (heDocs || []).forEach(function(h) {
+    if (h.estado !== 'aprobado' || (h.empresa && h.empresa !== PA.empresa)) return;
+    if (!_paEnPeriodo(h.fecha, periodo)) return;
+    if (h.tipo === 'nocturna') n += parseFloat(h.horas||0); else if (h.tipo === 'diurna') d += parseFloat(h.horas||0);
+  });
+  var heD = d, heN = n;
+  (canjeDocs || []).forEach(function(c) {
+    if (excluirId && c.id === excluirId) return;
+    if ((c.empresa && c.empresa !== PA.empresa) || !_PA_CANJE_CONSUME[c.estado]) return;
+    if (!_paEnPeriodo(_paFechaCanje(c), periodo)) return;
+    var x = _paHorasDeCanje(c);
+    d -= x.d; n -= x.n;
+    if (c.estado === 'pendiente_aprobacion') { rd += x.d; rn += x.n; }
+  });
+  return { diurna: Math.max(0,d), nocturna: Math.max(0,n), heDiurna: heD, heNocturna: heN, reservadoDiurna: rd, reservadoNocturna: rn };
+}
+function _paGetSaldoPeriodo(empId, excluirCanjeId) {
   var empresa = PA.empresa;
   return Promise.all([
     paDb.collection('paHorasExtra').where('empresa','==',empresa).where('empleadoId','==',empId).get(),
     paDb.collection('paCanjes').where('empresa','==',empresa).where('empleadoId','==',empId).get()
-  ]).then(function(results) {
-    var heSnap = results[0];
-    var cjSnap = results[1];
-    // HE aprobadas en el período
-    var diurna = 0; var nocturna = 0;
-    heSnap.forEach(function(d) {
-      var h = d.data();
-      if (h.estado !== 'aprobado') return;
-      if (pHE.desde && h.fecha && h.fecha < pHE.desde) return;
-      if (pHE.hasta && h.fecha && h.fecha > pHE.hasta) return;
-      if (h.tipo === 'diurna') diurna += parseFloat(h.horas||0);
-      else nocturna += parseFloat(h.horas||0);
-    });
-    // Restar canjes ejecutados en el período (usando tipo_he)
-    cjSnap.forEach(function(d) {
-      var c = d.data();
-      if (c.estado !== 'ejecutado') return;
-      if (c.tipo !== 'canje_he') return;
-      if (pHE.desde && c.fechaEjecucion && c.fechaEjecucion < pHE.desde) return;
-      if (pHE.hasta && c.fechaEjecucion && c.fechaEjecucion > pHE.hasta) return;
-      if (c.tipo_he === 'diurna') diurna  = Math.max(0, diurna  - parseFloat(c.horasHE||0));
-      else                        nocturna = Math.max(0, nocturna - parseFloat(c.horasHE||0));
-    });
-    return { diurna: Math.max(0,diurna), nocturna: Math.max(0,nocturna) };
+  ]).then(function(r) {
+    var he = r[0].docs.map(function(x){ return x.data(); });
+    var cj = r[1].docs.map(function(x){ return Object.assign({ id:x.id }, x.data()); });
+    return _paSaldoDesdeDocs(he, cj, excluirCanjeId);
   });
 }
 
@@ -9258,8 +9219,8 @@ function paAprobarFechaCanje(canjeId, fecha, btn) {
   paDb.collection('paCanjes').doc(canjeId).get().then(function(doc) {
     if (!doc.exists) { paToast('Canje no encontrado', true); if(btn)btn.disabled=false; return; }
     var canje = doc.data();
-    var horasHE = parseFloat(canje.horasHE || 0);
-    var tipoHE  = canje.tipo_he || 'diurna';
+    var _nec = _paHorasDeCanje(canje);              // horas que consume este canje
+    var horasHE = _nec.d + _nec.n;
     var empId   = canje.empleadoId;
     // Validar saldo disponible si hay horasHE
     var doApproval = function() {
@@ -9275,12 +9236,11 @@ function paAprobarFechaCanje(canjeId, fecha, btn) {
     };
     if (horasHE > 0 && empId) {
       // Validar saldo filtrado por PERÍODO ACTIVO (no horasExtraAcum total)
-      _paGetSaldoPeriodo(empId).then(function(saldo) {
-        var dispTipo = tipoHE === 'diurna' ? saldo.diurna : saldo.nocturna;
+      _paGetSaldoPeriodo(empId, canjeId).then(function(saldo) {
         var pHE = PA.periodoHE || {};
         var periodoStr = pHE.desde ? (pHE.desde+' al '+pHE.hasta) : 'sin período configurado';
-        if (horasHE > dispTipo) {
-          paToast('Saldo insuficiente en el período (' + periodoStr + '): '+dispTipo.toFixed(2)+'h disponibles, solicita '+horasHE.toFixed(2)+'h', true);
+        if (_nec.d > saldo.diurna + 1e-9 || _nec.n > saldo.nocturna + 1e-9) {
+          paToast('Saldo insuficiente en el período (' + periodoStr + '): disponibles ' + paHorasLegible(saldo.diurna) + ' diurnas y ' + paHorasLegible(saldo.nocturna) + ' nocturnas; el canje pide ' + paHorasLegible(_nec.d) + ' diurnas y ' + paHorasLegible(_nec.n) + ' nocturnas', true);
           if(btn)btn.disabled=false;
           return;
         }
@@ -9613,6 +9573,76 @@ function paMigrarTimezonesRetroactivo() {
   });
 }
 
+// ════════════════════════════════════════════════════════════════════
+//  TURNO DE FIN DE SEMANA — el admin define quién está de turno.
+//  paConfig/{empresa}.turnosFinde = { 'AAAA-MM-DD' (sábado): { empIds, nombres, asignadoPor, ts } }
+// ════════════════════════════════════════════════════════════════════
+function _paProximoSabado() {
+  var d = new Date(paHoy() + 'T12:00:00'); var w = d.getDay();
+  d.setDate(d.getDate() + (w === 0 ? -1 : 6 - w));   // si hoy es domingo, el sábado de este finde
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function _paCardTurnoFinde() {
+  var sab = _paProximoSabado();
+  var t = (PA.turnosFinde || {})[sab] || {};
+  var sel = t.empIds || [];
+  var emps = (PA.empleados || []).filter(function(e){ return e.activo !== false; })
+               .sort(function(a,b){ return (a.nombre||'').localeCompare(b.nombre||''); });
+  var esc = function(x){ return String(x==null?'':x).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var lista = emps.map(function(e){
+    return '<label style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-size:12px;cursor:pointer">'
+      + '<input type="checkbox" class="turnoFindeCb" value="'+esc(e.id)+'" data-nom="'+esc(e.nombre)+'"'+(sel.indexOf(e.id)>=0?' checked':'')+'> '+esc(e.nombre)+'</label>';
+  }).join('');
+  var prox = Object.keys(PA.turnosFinde || {}).filter(function(k){ return k >= _paSabadoDeFinde(sab) || k >= paHoy().slice(0,8)+'01'; }).sort().reverse().slice(0,6)
+    .map(function(k){ var x = PA.turnosFinde[k] || {}; return '<div style="font-size:11px;padding:3px 0"><strong>'+k+'</strong> · '+esc((x.nombres||[]).join(', ')||'nadie')+' <span style="color:var(--muted)">('+esc(x.asignadoPor||'')+')</span></div>'; }).join('');
+  return '<div style="background:var(--surface);border:2px solid rgba(37,99,235,.3);border-radius:14px;overflow:hidden;margin-bottom:12px">'
+    + '<button onclick="paTogSection(\'cfgTurnoFinde\')" style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:rgba(37,99,235,.06);border:none;cursor:pointer;font-family:inherit">'
+    + '<div style="text-align:left"><div style="font-size:13px;font-weight:700;color:#2563EB">🔁 Turno de fin de semana</div>'
+    + '<div style="font-size:11px;color:var(--muted);margin-top:1px">'+(sel.length ? sel.length+' asignado(s) para el sábado '+sab : 'Sin asignar para el sábado '+sab)+'</div></div>'
+    + '<span id="cfgTurnoFinde_ico" style="font-size:14px;color:var(--muted)">▶</span></button>'
+    + '<div id="cfgTurnoFinde" style="display:none;padding:14px 16px">'
+    + '<div style="font-size:12px;color:var(--muted);margin-bottom:10px">Solo quien asignes aquí se calcula como turno: su sábado cuenta como jornada normal de semana y su domingo como jornada normal (lo que pase es extra). Quien trabaje el domingo SIN estar asignado sale marcado para revisión.</div>'
+    + '<label style="font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:5px">SÁBADO DEL FIN DE SEMANA</label>'
+    + '<input type="date" id="turnoFindeSab" value="'+sab+'" onchange="_paTurnoFindeCambiarSab(this.value)" style="width:160px;padding:8px 4px;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;margin-bottom:10px">'
+    + '<div id="turnoFindeLista" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin-bottom:12px">'+lista+'</div>'
+    + '<button onclick="paGuardarTurnoFinde()" style="width:100%;padding:11px;background:#2563EB;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit">💾 Guardar turno</button>'
+    + '<button onclick="paRecalcularTodasHEPend(this)" style="width:100%;margin-top:8px;padding:10px;background:transparent;border:1.5px solid #2563EB;color:#2563EB;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit">🔄 Recalcular HE pendientes con las reglas actuales</button>'
+    + (prox ? '<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:8px"><div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">ÚLTIMOS TURNOS</div>'+prox+'</div>' : '')
+    + '</div></div>';
+}
+function paRecalcularTodasHEPend(btn) {
+  var ids = (PA.empleados || []).map(function(e){ return e.id; });
+  if (!ids.length) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Recalculando…'; }
+  _paRecalcularHEPendientes(ids, function(n){
+    if (btn) { btn.disabled = false; btn.textContent = '🔄 Recalcular HE pendientes con las reglas actuales'; }
+    if (!n) paToast('Las HE pendientes ya estaban correctas');
+  });
+}
+function _paTurnoFindeCambiarSab(f) {
+  var sab = _paSabadoDeFinde(f);
+  if (!sab) { paToast('Elige un sábado (o un domingo, y se toma su sábado)', true); return; }
+  var el = document.getElementById('turnoFindeSab'); if (el) el.value = sab;
+  var sel = ((PA.turnosFinde || {})[sab] || {}).empIds || [];
+  document.querySelectorAll('.turnoFindeCb').forEach(function(cb){ cb.checked = sel.indexOf(cb.value) >= 0; });
+}
+function paGuardarTurnoFinde() {
+  var sab = _paSabadoDeFinde((document.getElementById('turnoFindeSab')||{}).value || '');
+  if (!sab) { paToast('Elige un sábado válido', true); return; }
+  var cbs = Array.from(document.querySelectorAll('.turnoFindeCb:checked'));
+  var ids = cbs.map(function(c){ return c.value; }), noms = cbs.map(function(c){ return c.getAttribute('data-nom'); });
+  var antes = (((PA.turnosFinde || {})[sab] || {}).empIds) || [];
+  var quien = _paQuien();
+  var upd = {}; upd['turnosFinde.' + sab] = { empIds: ids, nombres: noms, asignadoPor: quien, ts: Date.now() };
+  paDb.collection('paConfig').doc(PA.empresa).update(upd).then(function(){
+    PA.turnosFinde = PA.turnosFinde || {}; PA.turnosFinde[sab] = upd['turnosFinde.' + sab];
+    paToast('✅ Turno del fin de semana ' + sab + ': ' + (noms.length ? noms.join(', ') : 'nadie'));
+    // Recalcular las HE pendientes de quienes entran o salen del turno
+    var afectados = ids.concat(antes.filter(function(x){ return ids.indexOf(x) < 0; }));
+    if (afectados.length && typeof _paRecalcularHEPendientes === 'function') _paRecalcularHEPendientes(afectados);
+  }).catch(function(e){ paToast('Error: ' + e.message, true); });
+}
+
 function paAdminConfig(content) {
   if (PA.adminTab !== 'config') return;
   var h = PA.horario;
@@ -9841,6 +9871,9 @@ function paAdminConfig(content) {
     +'<button onclick="paQuincenaSig()" style="flex:1;padding:11px;background:rgba(180,83,9,.1);border:1.5px solid rgba(180,83,9,.3);color:#B45309;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit">⏭ Sig.</button>'
     +'</div></div></div>';
 
+  // ── 0b. TURNO DE FIN DE SEMANA (asignado por el admin) ──────
+  html += _paCardTurnoFinde();
+
     // ── 1. HORARIO GENERAL ──────────────────────────────────────
   html += '<div style="background:var(--surface);border:2px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:12px">'
     +'<button onclick="paTogSection(\'cfgHorRol\')" style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:var(--surface2);border:none;cursor:pointer;font-family:inherit">'
@@ -9997,22 +10030,24 @@ function _paRecalcularHEPendientes(empIds, callback) {
             var marcs = porEmpFecha[he.empleadoId] && porEmpFecha[he.empleadoId][he.fecha];
             if (!marcs || !marcs.entrada || !marcs.salida) return; // sin datos suficientes, no tocar
 
-            var calc = paCalcularHorasExtra(marcs.entrada, marcs.salida, he.fecha, null, empObj);
+            var _alm = (marcs.almuerzo_salida && marcs.almuerzo_regreso) ? Math.max(0, Math.round((marcs.almuerzo_regreso - marcs.almuerzo_salida)/60000)) : null;
+            var calc = paCalcularHorasExtra(marcs.entrada, marcs.salida, he.fecha, null, empObj, { almuerzoMin: _alm });
 
             // Cada documento guarda SU tipo (diurna o nocturna). Antes se
             // escribia calc.total (diurna+nocturna) en TODOS los registros
             // del dia, asi que un dia con ambos tipos terminaba con las
             // horas duplicadas: cada registro mostraba el total completo.
             var valorTipo = (he.tipo === 'nocturna') ? (calc.nocturna || 0) : (calc.diurna || 0);
-            var nuevoValor = Math.round(valorTipo * 100) / 100;
+            var nuevoValor = valorTipo;   // sin redondeo
+            var nuevoMin = (he.tipo === 'nocturna') ? (calc.minNocturna || 0) : (calc.minDiurna || 0);
 
-            if (Math.abs(nuevoValor - (he.horas||0)) < 0.01) return; // sin cambio real
+            if (Math.abs(nuevoValor - (he.horas||0)) < 1/120) return; // sin cambio real (< 30 s)
 
             if (nuevoValor <= 0) {
               batch.delete(item.ref); // ya no genera horas extra con el horario corregido
             } else {
               batch.update(item.ref, {
-                horas: nuevoValor,
+                horas: nuevoValor, minutos: nuevoMin,
                 horaEntrada: _fmtHoraES_G(marcs.entrada),
                 horaSalida:  _fmtHoraES_G(marcs.salida),
                 esNoProgramado: !!calc.esNoProgramado,
@@ -10485,12 +10520,10 @@ function _paCargarPanelEmp(empId) {
     var heNoct   = heApprob.reduce(function(s,h){ return s+(h.tipo==="nocturna"?h.horas:0); },0);
     var canjePend   = canjes.filter(function(c){ return c.estado==="pendiente_aprobacion"||c.estado==="pendiente_compensatorio"; });
     // Canjes HE ya ejecutados — restar del saldo
-    var canjesDiurUsados = canjes.filter(function(c){ return c.tipo_he==="diurna" && c.estado==="ejecutado"; })
-                                 .reduce(function(s,c){ return s+(c.horasHE||0); },0);
-    var canjesNocUsados  = canjes.filter(function(c){ return c.tipo_he==="nocturna" && c.estado==="ejecutado"; })
-                                 .reduce(function(s,c){ return s+(c.horasHE||0); },0);
-    var heDiurNeto = Math.max(0, heDiur - canjesDiurUsados);
-    var heNoctNeto = Math.max(0, heNoct - canjesNocUsados);
+    // Saldo con la MISMA fórmula que el empleado y la aprobación (_paSaldoDesdeDocs)
+    var _salP = _paSaldoDesdeDocs(heAll, canjes);
+    var heDiurNeto = _salP.diurna;
+    var heNoctNeto = _salP.nocturna;
     var incPend  = incaps.filter(function(i){ return i.estado==="pendiente"; });
     marcs.sort(function(a,b){
       var fd = (b.fecha||"").localeCompare(a.fecha||"");
@@ -11129,11 +11162,18 @@ function paGenerarReporte() {
   ]).then(function(results) {
     var snapHE = results[0], snapM = results[1], snapCanjes = results[2];
     // Canjes aprobados por empleado en el período
+    // Canjes que CONSUMEN HE dentro del período (misma regla que el saldo):
+    // se descuentan de lo que se paga en planilla, por tipo (diurna/nocturna).
+    // Antes buscaba estado 'aprobado' y campo fechaCanje, que nunca existen,
+    // así que ningún canje se descontaba del reporte.
     var canjesPorEmp = {};
     snapCanjes.forEach(function(d){ var r=d.data();
-      if(r.estado==='aprobado' && r.fechaCanje>=desde && r.fechaCanje<=hasta){
-        canjesPorEmp[r.empleadoId] = (canjesPorEmp[r.empleadoId]||0) + (r.horas||0);
-      }
+      if (r.estado !== 'ejecutado' && r.estado !== 'asignado' && r.estado !== 'canjeado_sin_fecha') return;
+      var fC = _paFechaCanje(r);
+      if (!fC || fC < desde || fC > hasta) return;
+      var x = _paHorasDeCanje(r); if (!x.d && !x.n) return;
+      var c = canjesPorEmp[r.empleadoId] || (canjesPorEmp[r.empleadoId] = { diurna:0, nocturna:0 });
+      c.diurna += x.d; c.nocturna += x.n;
     });
 
     // Filtrar por rango de fechas
@@ -11803,17 +11843,19 @@ function paExportarExcel() {
         var emp=PA.empleados.find(function(x){return x.id===eid;});
         var cod=(emp&&emp.codigo)||eid;
         var bg=ei%2===0?WHITE:LGRAY;
-        [['0001-B002','Horas Extras Diurnas',e.diurna||0],
-         ['0001-B003','Horas Extras Nocturnas',e.nocturna||0],
-         ['0001-B010','HORAS EN FERIADO',e.feriado||0]
+        var _cj = (data.canjesPorEmp||{})[eid] || { diurna:0, nocturna:0 };
+        [['0001-B002','Horas Extras Diurnas',e.diurna||0,_cj.diurna||0],
+         ['0001-B003','Horas Extras Nocturnas',e.nocturna||0,_cj.nocturna||0],
+         ['0001-B010','HORAS EN FERIADO',e.feriado||0,0]
         ].forEach(function(c){
           // Horas en formato h:mm (valor de tiempo de Excel = horas/24), no decimal:
           // 2.23 se leía como porcentaje; ahora se ve 2:14 y la suma sigue funcionando.
+          // Cantidad = total del concepto − horas canjeadas por día libre (lo que se paga)
           var row=wsR.addRow([cod,e.nombre,'008-00-00','Mantenimiento',c[0],c[1],
-            _hXl((e.diurna||0)+(e.nocturna||0)+(e.feriado||0)),_hXl(c[2]),0,'0001',0]);
-          row.height=14; row.eachCell(function(cell,ci){_styleData(cell,bg,ci>2); if(ci===7||ci===8) cell.numFmt='[h]:mm';});
+            _hXl(Math.max(0,c[2]-c[3])),_hXl(c[2]),0,'0001',_hXl(c[3])]);
+          row.height=14; row.eachCell(function(cell,ci){_styleData(cell,bg,ci>2); if(ci===7||ci===8||ci===11) cell.numFmt='[h]:mm';});
         });
-        tDiu+=(e.diurna||0); tNoc+=(e.nocturna||0); tFer+=(e.feriado||0);
+        tDiu+=Math.max(0,(e.diurna||0)-(_cj.diurna||0)); tNoc+=Math.max(0,(e.nocturna||0)-(_cj.nocturna||0)); tFer+=(e.feriado||0);
       });
       wsR.addRow([]);
       [['Total Horas Diurnas',tDiu],['Total Horas Nocturnas',tNoc],['Total de días festivo',tFer]].forEach(function(t){
@@ -11902,12 +11944,10 @@ function paExportarExcel() {
           var dow=new Date(f+'T12:00:00').getDay();
           var jn=dow===6?240:(tipo==='L'?480:0);
           var heDiu=0,heNoc=0;
+          // Solo HE APROBADAS (las mismas que suma el RESUMEN). Antes, si el día
+          // no tenía HE aprobada, se inventaba una con "trabajado − jornada",
+          // y la hoja del empleado no cuadraba con el RESUMEN.
           if(e.dias&&e.dias[f]){heDiu=Math.round((e.dias[f].diurna||0)*60);heNoc=Math.round((e.dias[f].nocturna||0)*60);}
-          else if(tipo!=='NL'&&trab>jn)heDiu=trab-jn;
-          else if(tipo==='NL'&&trab>0)heDiu=trab; // dia no laborable: todo es extra
-          // Respaldo: si hubo turno adicional y el calculo previo no lo
-          // incluyo, sumarlo para que no se pierda en el reporte.
-          if(minsAd>0&&(heDiu+heNoc)<minsAd) heDiu=Math.max(heDiu,minsAd);
           totD+=heDiu; totN+=heNoc;
           var isNL=(tipo==='NL'&&!ent&&!sal);
           var bg=isNL?LGRAY:(fi%2===0?WHITE:'FFF9F9F9');
@@ -12242,7 +12282,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-26-D';
+var PA_VERSION = 'v2026-11-29-B';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -12650,6 +12690,7 @@ window.addEventListener('DOMContentLoaded', function() {
         PA._revCierre   = x.revisionesCierre || {};
         PA._llaveCierre = x.llaveCierre || null;
         if (x.periodoHE && x.periodoHE.desde) PA.periodoHE = x.periodoHE;   // período configurado, fresco
+        if (x.turnosFinde) PA.turnosFinde = x.turnosFinde;
         PA._cierresTs   = Date.now();
         return PA._cierres;
       });
