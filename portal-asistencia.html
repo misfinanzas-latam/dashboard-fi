@@ -2278,6 +2278,7 @@ function paLoadEmpleados(callback) {
         if (cfg.horariosEmp || cfg.horariosRol) PA._configCargado = true;
         if (cfg.periodoHE)    PA.periodoHE    = cfg.periodoHE;
         PA.turnosFinde = cfg.turnosFinde || {};
+        PA.excesosAut = cfg.excesosAutorizados || {};
       }
       if (!PA.feriados.length) {
         var yr = new Date().getFullYear();
@@ -3609,7 +3610,9 @@ function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverri
   var minE = toMin(entradaTs), minS = toMin(salidaTs);
   if (minS <= minE) minS += 1440;
   var bruto = minS - minE;
-  if (bruto > 16 * 60) return cero({ excesoJornada: true, minutosBrutos: bruto });
+  var _empX = empOverride || PA.empleado || {};
+  var _excAut = (opts && opts.permitirExceso) || !!(PA.excesosAut && _empX.id && PA.excesosAut[_empX.id + '_' + fecha]);
+  if (bruto > 16 * 60 && !_excAut) return cero({ excesoJornada: true, minutosBrutos: bruto });
 
   var _emp = empOverride || PA.empleado;
   var _hor = _horarioDeEmp(_emp, dia);
@@ -3978,6 +3981,19 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
       }
     } catch(eAlm) {}
     var calc = paCalcularHorasExtra(entradaTs, salidaDocData.ts, fechaHE, null, _empAR || null, { almuerzoMin: _almMin });
+    if (calc.excesoJornada && paDb && PA.empresa) {
+      try {
+        var _excRef = paDb.collection('paNotificaciones').doc('EXC_' + PA.empresa + '_' + empId + '_' + fechaHE);
+        _excRef.get().then(function(dx){
+          if (dx.exists) return;
+          return _excRef.set({ empresa: PA.empresa, tipo: 'JORNADA_EXCESIVA', estado: 'pendiente_autorizacion',
+            empleadoId: empId, empleadoNombre: salidaDocData.empleadoNombre || (_empAR && _empAR.nombre) || '', fecha: fechaHE,
+            entradaTs: entradaTs, salidaTs: _paToMs(salidaDocData.ts), minutosBrutos: calc.minutosBrutos || 0,
+            solicitadoPor: 'Sistema', solicitadoTs: Date.now(),
+            motivo: 'Jornada de más de 16 horas: no se calcularon horas extra.' });
+        }).catch(function(e){ console.warn('[Exceso jornada]', e.message); });
+      } catch(eExc) {}
+    }
 
     // ── Amonestación en la 4ª tardanza de la quincena ────────────────
     // La llegada tarde siempre cuenta, sin exención por horas extra.
@@ -8189,9 +8205,23 @@ function paToggleActivoEmp(empId) {
   var emp = PA.empleados.find(function(e){ return e.id === empId; });
   if (!emp) return;
   var nuevoActivo = emp.activo === false; // toggle
+  // Desactivar saca al empleado del portal y del reporte de planilla:
+  // solo con la llave de WVillanuevaU; sin ella queda como solicitud.
+  if (!nuevoActivo && !_paTieneLlave()) {
+    _paPedirTexto('Solicitar desactivación de empleado', emp.nombre + ' — dejará de aparecer en el portal y en el reporte de planilla',
+      'Motivo de la desactivación', 'Enviar solicitud', '#da3633', function(motivo){
+        _paSolicitarAccionSensible({ accion:'desactivar_empleado', empleadoId: empId, empleadoNombre: emp.nombre, motivo: motivo });
+      });
+    return;
+  }
+  _paAplicarActivoEmp(empId, nuevoActivo, true).catch(function(){});
+}
+function _paAplicarActivoEmp(empId, nuevoActivo, confirmar) {
+  var emp = PA.empleados.find(function(e){ return e.id === empId; });
+  if (!emp) return Promise.reject(new Error('Empleado no encontrado'));
   var label = nuevoActivo ? 'activar' : 'desactivar';
-  paConfirm('¿' + label.charAt(0).toUpperCase() + label.slice(1) + ' a ' + emp.nombre + '?' +
-    (nuevoActivo ? '' : '\nNo aparecerá en el portal ni en reportes.'), function() {
+  return new Promise(function(resolve, reject){
+  var _ejec = function() {
     // ARQUITECTURA (corregida): la fuente AUTORITATIVA de "activo" es
     // paPins — colección propia del portal. portalesPublicos NO sirve
     // como fuente porque el sistema principal (index.html) re-sincroniza
@@ -8236,8 +8266,13 @@ function paToggleActivoEmp(empId) {
       emp.activo = nuevoActivo;
       if (PA._horasMap && PA._horasMap[empId]) PA._horasMap[empId].activo = nuevoActivo;
       paToast(nuevoActivo ? '✅ Empleado activado' : '⛔ Empleado desactivado');
-      paAdminTab('emps');
-    }).catch(function(e){ paToast('Error: ' + e.message, true); });
+      if (document.getElementById('paAdminPanel')) paAdminTab('emps');
+      resolve();
+    }).catch(function(e){ paToast('Error: ' + e.message, true); reject(e); });
+  };
+  if (confirmar) paConfirm('¿' + label.charAt(0).toUpperCase() + label.slice(1) + ' a ' + emp.nombre + '?' +
+    (nuevoActivo ? '' : '\nNo aparecerá en el portal ni en reportes.'), _ejec);
+  else _ejec();
   });
 }
 
@@ -10790,6 +10825,8 @@ function paGuardarAdminPin() {
   // por rol/empleado en las secciones de arriba.
   var newPwd = (document.getElementById('cfgAdminPin') || {}).value || '';
   if (!newPwd) { paToast('Ingresa una nueva contraseña para guardarla', true); return; }
+  // Cambiar la contraseña de administrador: solo WVillanuevaU (se pide su llave aquí mismo)
+  if (!_paTieneLlave()) { paToast('🔑 Cambiar la contraseña de administrador requiere la autorización de ' + _paNombreLlave(), true); _paAutorizarLlave(paGuardarAdminPin); return; }
   var ok = newPwd.length >= 8
     && /[A-Z]/.test(newPwd) && /[a-z]/.test(newPwd)
     && /[0-9]/.test(newPwd) && (newPwd.match(/[^A-Za-z0-9]/g)||[]).length >= 2;
@@ -10843,13 +10880,37 @@ function paGuardarPeriodoHE() {
   if (!desde || !hasta) { paToast('Selecciona ambas fechas', true); return; }
   if (desde > hasta) { paToast('La fecha inicio debe ser antes que la final', true); return; }
   var periodo = { desde: desde, hasta: hasta };
-  paDb.collection('paConfig').doc(PA.empresa).set({ periodoHE: periodo }, { merge: true })
+  var _anomalia = _paPeriodoAnormal(PA.periodoHE || {}, periodo);
+  if (_anomalia && !_paTieneLlave()) {
+    _paPedirTexto('Solicitar cambio de período de horas extra', 'Actual: ' + ((PA.periodoHE||{}).desde||'—') + ' al ' + ((PA.periodoHE||{}).hasta||'—') + ' → Nuevo: ' + desde + ' al ' + hasta + ' · ' + _anomalia,
+      'Motivo del cambio', 'Enviar solicitud', '#8957e5', function(motivo){
+        _paSolicitarAccionSensible({ accion:'periodo_he', datos:{ periodo: periodo, antes: PA.periodoHE || {} }, motivo: motivo + ' [' + _anomalia + ']' });
+      });
+    return;
+  }
+  _paAplicarPeriodoHE(periodo).catch(function(){});
+}
+// Normal = la quincena que sigue: empieza el día después del período
+// actual y dura entre 13 y 17 días. Cualquier otra cosa (retroceder,
+// saltar o traslapar días, alargar o acortar) es anormal.
+function _paPeriodoAnormal(act, nuevo) {
+  if (!act || !act.desde || !act.hasta) return '';
+  if (act.desde === nuevo.desde && act.hasta === nuevo.hasta) return '';
+  var dia = function(f){ return Math.round(new Date(f + 'T12:00:00').getTime() / 86400000); };
+  var dur = dia(nuevo.hasta) - dia(nuevo.desde) + 1;
+  if (dia(nuevo.desde) !== dia(act.hasta) + 1) return dia(nuevo.desde) <= dia(act.hasta) ? 'retrocede o se traslapa con el período actual' : 'deja días sin período';
+  if (dur < 13 || dur > 17) return 'dura ' + dur + ' días';
+  return '';
+}
+function _paAplicarPeriodoHE(periodo) {
+  var desde = periodo.desde, hasta = periodo.hasta;
+  return paDb.collection('paConfig').doc(PA.empresa).set({ periodoHE: periodo }, { merge: true })
     .then(function() {
       PA.periodoHE = periodo;
       _paSincronizarFechasAPs();
       paToast('\u2705 Per\xedodo guardado: ' + desde + ' al ' + hasta);
-      paAdminTab('config');
-    }).catch(function(e){ paToast('Error: ' + e.message, true); });
+      if (document.getElementById('paAdminPanel')) paAdminTab('config');
+    }).catch(function(e){ paToast('Error: ' + e.message, true); throw e; });
 }
 
 function paQuincenaSig() {
@@ -10859,15 +10920,10 @@ function paQuincenaSig() {
   var hasta = new Date(hastaEl.value + 'T12:00:00');
   hasta.setDate(hasta.getDate() + 1); // día siguiente al hasta = nuevo desde
   var nuevoDesde = hasta;
-  var mes = hasta.getMonth();
-  var anio = hasta.getFullYear();
-  var dia = hasta.getDate();
-  var nuevoHasta;
-  if (dia <= 15) {
-    nuevoHasta = new Date(anio, mes, 15);
-  } else {
-    nuevoHasta = new Date(anio, mes+1, 0); // último día del mes
-  }
+  // Mismo ciclo que el período actual: termina el día anterior al día
+  // de inicio del período actual, un mes después (9–24 → 25–8 → 9–24).
+  var dIni = new Date((desdeEl.value || hastaEl.value) + 'T12:00:00');
+  var nuevoHasta = new Date(dIni.getFullYear(), dIni.getMonth() + 1, dIni.getDate() - 1, 12);
   var fmt = function(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
   desdeEl.value = fmt(nuevoDesde);
   hastaEl.value = fmt(nuevoHasta);
@@ -12056,7 +12112,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-J';
+var PA_VERSION = 'v2026-11-29-K';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -12465,6 +12521,7 @@ window.addEventListener('DOMContentLoaded', function() {
         PA._llaveCierre = x.llaveCierre || null;
         if (x.periodoHE && x.periodoHE.desde) PA.periodoHE = x.periodoHE;   // período configurado, fresco
         if (x.turnosFinde) PA.turnosFinde = x.turnosFinde;
+        if (x.excesosAutorizados) PA.excesosAut = x.excesosAutorizados;
         PA._cierresTs   = Date.now();
         return PA._cierres;
       });
@@ -13927,6 +13984,16 @@ function _paGuardarAjuste(empId) {
   }).catch(function(x){ err('Error: ' + x.message); });
 }
 
+// Solicitudes de acciones sensibles (desactivar empleado, período anormal)
+function _paSolicitarAccionSensible(o) {
+  var doc = Object.assign({ empresa: PA.empresa, tipo: 'ACCION_SENSIBLE', estado: 'pendiente_autorizacion',
+    solicitadoPor: _paQuien(), solicitadoTs: Date.now() }, o);
+  return paDb.collection('paNotificaciones').add(doc).then(function(){
+    paToast('📨 Solicitud enviada a ' + _paNombreLlave() + ' para autorizar');
+    if (typeof _paAvisoAutorizaciones === 'function') _paAvisoAutorizaciones();
+  }).catch(function(e){ paToast('Error: ' + e.message, true); });
+}
+
 // ── 3) BANDEJA DE AUTORIZACIONES (solo WVillanuevaU decide) ────────
 function _paCargarAutorizaciones() {
   var S = { source:'server' }, E = PA.empresa;
@@ -13936,9 +14003,10 @@ function _paCargarAutorizaciones() {
   ]).then(function(r){
     var sol = [], aj = [];
     var hor = [];
-    r[0].forEach(function(d){ var x = d.data(); x._id = d.id; if (x.tipo === 'CAMBIO_MARCACION') sol.push(x); else if (x.tipo === 'CAMBIO_HORARIO') hor.push(x); });
+    var sen = [];
+    r[0].forEach(function(d){ var x = d.data(); x._id = d.id; if (x.tipo === 'CAMBIO_MARCACION') sol.push(x); else if (x.tipo === 'CAMBIO_HORARIO') hor.push(x); else if (x.tipo === 'ACCION_SENSIBLE' || x.tipo === 'JORNADA_EXCESIVA') sen.push(x); });
     r[1].forEach(function(d){ var x = d.data(); x._id = d.id; if (x.esAjuste) aj.push(x); });
-    return { sol:sol, aj:aj, hor:hor };
+    return { sol:sol, aj:aj, hor:hor, sen:sen };
   });
 }
 function paVerAutorizaciones() {
@@ -13951,7 +14019,7 @@ function _paPintarAutorizaciones() {
   if (!ov) { ov = document.createElement('div'); ov.id = 'paAutOv'; ov.style.cssText = 'position:fixed;inset:0;z-index:8600;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:10px'; document.body.appendChild(ov); }
   var btn = function(txt, on, bg){ return '<button onclick="' + on + '" style="padding:7px 11px;border-radius:8px;border:none;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;background:' + bg + ';color:#fff">' + txt + '</button>'; };
   var ACC = { editar:'✏️ Editar marcación', agregar:'➕ Agregar marcación', eliminar:'🗑 Eliminar marcación' };
-  var total = A.sol.length + A.aj.length + (A.hor || []).length;
+  var total = A.sol.length + A.aj.length + (A.hor || []).length + (A.sen || []).length;
   var h = '<div style="background:var(--surface);color:var(--text);border-radius:14px;width:min(820px,100%);max-height:94vh;display:flex;flex-direction:column;overflow:hidden">'
     + '<div style="padding:13px 16px;border-bottom:1px solid var(--border);display:flex;gap:8px;align-items:center">'
     + '<div style="flex:1"><div style="font-weight:800;font-size:15px">🔑 Autorizaciones pendientes (' + total + ')</div>'
@@ -13983,6 +14051,26 @@ function _paPintarAutorizaciones() {
       + '<div style="font-size:11px;color:var(--muted);margin-top:2px">Solicitado por ' + esc(x.solicitadoPor || '') + ' · ' + new Date(x.solicitadoTs || 0).toLocaleString('es-SV', { timeZone:'America/El_Salvador' }) + '</div>'
       + '<div style="display:flex;gap:6px;margin-top:8px">' + btn('✓ Autorizar', "_paAutDecidir('hor','" + x._id + "',true)", '#238636') + btn('✕ Rechazar', "_paAutDecidir('hor','" + x._id + "',false)", '#da3633') + '</div></div>';
   });
+  (A.sen || []).forEach(function(x){
+    var titulo, det;
+    if (x.tipo === 'JORNADA_EXCESIVA') {
+      titulo = '⚠️ Jornada de más de 16 h · ' + esc(x.empleadoNombre || '') + ' <span style="font-weight:500;color:var(--muted)">· ' + esc(x.fecha || '') + '</span>';
+      det = 'Entrada <b>' + _paHoraDe(x.entradaTs) + '</b> → salida <b>' + _paHoraDe(x.salidaTs) + '</b> (' + _paH((x.minutosBrutos || 0) / 60) + ' h brutas). Autorizar = calcular sus horas extra y dejarlas pendientes de aprobación. Rechazar = queda en 0 (corrige las marcas si fue error).';
+    } else if (x.accion === 'desactivar_empleado') {
+      titulo = '⛔ Desactivar empleado · ' + esc(x.empleadoNombre || '');
+      det = 'Dejará de aparecer en el portal y en el reporte de planilla.';
+    } else if (x.accion === 'periodo_he') {
+      var pa = (x.datos && x.datos.antes) || {}, pn = (x.datos && x.datos.periodo) || {};
+      titulo = '📅 Cambio de período de horas extra';
+      det = 'Actual: <b>' + esc(pa.desde || '—') + ' al ' + esc(pa.hasta || '—') + '</b> → Nuevo: <b>' + esc(pn.desde || '') + ' al ' + esc(pn.hasta || '') + '</b>';
+    } else { titulo = esc(x.accion || x.tipo); det = ''; }
+    h += '<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px">'
+      + '<div style="font-size:13px;font-weight:800">' + titulo + '</div>'
+      + '<div style="font-size:12.5px;margin-top:3px">' + det + '</div>'
+      + '<div style="font-size:12px;margin-top:3px"><b>Motivo:</b> ' + esc(x.motivo || '') + '</div>'
+      + '<div style="font-size:11px;color:var(--muted);margin-top:2px">Solicitado por ' + esc(x.solicitadoPor || '') + ' · ' + new Date(x.solicitadoTs || 0).toLocaleString('es-SV', { timeZone:'America/El_Salvador' }) + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:8px">' + btn('✓ Autorizar', "_paAutDecidir('sen','" + x._id + "',true)", '#238636') + btn('✕ Rechazar', "_paAutDecidir('sen','" + x._id + "',false)", '#da3633') + '</div></div>';
+  });
   A.aj.forEach(function(x){
     h += '<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px">'
       + '<div style="font-size:13px;font-weight:800">⏱ Ajuste de horas ' + _paH(x.horas) + ' h · ' + esc(x.empleadoNombre || '') + '</div>'
@@ -13995,19 +14083,35 @@ function _paPintarAutorizaciones() {
 }
 
 function _paAutDecidir(clase, id, autorizar) {
-  var A = window._paAut || { sol:[], aj:[], hor:[] };
-  var it = ({ sol:A.sol, aj:A.aj, hor:A.hor || [] })[clase].find(function(x){ return x._id === id; });
+  var A = window._paAut || { sol:[], aj:[], hor:[], sen:[] };
+  var it = ({ sol:A.sol, aj:A.aj, hor:A.hor || [], sen:A.sen || [] })[clase].find(function(x){ return x._id === id; });
   if (!it) return;
   var fin = function(msg){ paToast(msg); paVerAutorizaciones(); if (typeof _paAvisoAutorizaciones === 'function') _paAvisoAutorizaciones(); if (document.getElementById('paHojaOv')) paVerHojaAjustes(); };
   var fallo = function(e){ paToast('Error: ' + e.message, true); };
   var hacer = function(){
     if (!autorizar) {
-      _paPedirMotivoRechazo(clase === 'sol' ? 'Rechazar cambio de marcación' : clase === 'hor' ? 'Rechazar cambio de horario' : 'Rechazar ajuste de horas', it.empleadoNombre || '', function(motivo){
-        var upd = (clase === 'sol' || clase === 'hor')
+      _paPedirMotivoRechazo(clase === 'sol' ? 'Rechazar cambio de marcación' : clase === 'hor' ? 'Rechazar cambio de horario' : clase === 'sen' ? 'Rechazar solicitud' : 'Rechazar ajuste de horas', it.empleadoNombre || '', function(motivo){
+        var upd = (clase === 'sol' || clase === 'hor' || clase === 'sen')
           ? paDb.collection('paNotificaciones').doc(id).update({ estado:'rechazada', rechazadoPor:_paNombreLlave(), rechazadoTs:Date.now(), motivoRechazo:motivo })
           : paDb.collection('paHorasExtra').doc(id).update({ estado:'rechazado', rechazadoPor:_paNombreLlave(), rechazadoTs:Date.now(), motivoRechazo:motivo });
         upd.then(function(){ fin('Rechazado'); }).catch(fallo);
       });
+      return;
+    }
+    var _marcarAut = function(){ return paDb.collection('paNotificaciones').doc(id).update({ estado:'autorizada', autorizadoPor:_paNombreLlave(), autorizadoTs:Date.now() }); };
+    if (clase === 'sen') {
+      var pr;
+      if (it.tipo === 'JORNADA_EXCESIVA') {
+        var k = it.empleadoId + '_' + it.fecha, upd = {};
+        upd['excesosAutorizados.' + k] = { por:_paNombreLlave(), ts:Date.now() };
+        pr = paDb.collection('paConfig').doc(PA.empresa).update(upd).then(function(){
+          PA.excesosAut = PA.excesosAut || {}; PA.excesosAut[k] = upd['excesosAutorizados.' + k];
+          _paRecalcularHE(it.empleadoId, it.fecha, it.salidaTs);
+        });
+      } else if (it.accion === 'desactivar_empleado') pr = _paAplicarActivoEmp(it.empleadoId, false, false);
+      else if (it.accion === 'periodo_he') pr = _paAplicarPeriodoHE(it.datos.periodo);
+      else pr = Promise.reject(new Error('Solicitud desconocida'));
+      pr.then(_marcarAut).then(function(){ fin('✅ Autorizado y aplicado'); }).catch(fallo);
       return;
     }
     if (clase === 'hor') _paAplicarHorario(it).then(function(){
@@ -14025,7 +14129,7 @@ function _paAutDecidir(clase, id, autorizar) {
 function _paAvisoAutorizaciones() {
   if (!paDb || !PA.empresa || !document.getElementById('paAdminPanel')) return;
   _paCargarAutorizaciones().then(function(A){
-    var n = A.sol.length + A.aj.length + (A.hor || []).length, chip = document.getElementById('paAutChip');
+    var n = A.sol.length + A.aj.length + (A.hor || []).length + (A.sen || []).length, chip = document.getElementById('paAutChip');
     if (!n) { if (chip) chip.remove(); return; }
     if (!chip) {
       chip = document.createElement('button'); chip.id = 'paAutChip';
