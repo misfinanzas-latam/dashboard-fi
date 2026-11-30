@@ -3640,7 +3640,9 @@ function paCalcularHorasExtra(entradaTs, salidaTs, fecha, refOverride, empOverri
   }
   if (!_hor) return cero({ sinHorario: true });
 
-  var almReal = (opts.almuerzoMin != null && opts.almuerzoMin > 0) ? opts.almuerzoMin : 0;
+  // El almuerzo es SIEMPRE automático de 1 hora (el empleado no lo marca);
+  // cualquier marca de almuerzo registrada a mano no cambia el cálculo.
+  var almReal = 0;
   var almuerzoDia = function(salidaMin, sabadoCorto) {
     if (sabadoCorto) return salidaMin > 15 * 60 ? Math.max(60, almReal) : 0;
     return Math.max(60, almReal);
@@ -3745,19 +3747,19 @@ function paAutoCompletarAlmuerzo(marcacionesHoy, fecha, empData, callback) {
     var mAlmReg = marcs.find(function(m){ return m.tipo === 'almuerzo_regreso'; });
     if (mAlmSal && mAlmReg) { callback(); return; }
 
-    // ── Sábado: almuerzo solo si la salida es a las 14:30 o después ──
+    // ── Sábado: almuerzo solo si la salida es después de las 15:00 (igual que el cálculo de HE) ──
     var _diaSem = new Date(fecha + 'T12:00:00').getDay(); // 0=Dom, 6=Sáb
     if (_diaSem === 6) {
       var _mSal = marcs.find(function(m){ return m.tipo==='salida'||m.tipo==='salida_adicional'; });
       var _tsSal = _mSal ? _paToMs(_mSal.ts) : Date.now();
       var _hSal = _hmsDesdeMedianocheES(_tsSal);
       var _minsSal = _hSal.horas * 60 + _hSal.minutos; // ES timezone
-      if (_minsSal < 14 * 60 + 30) {
-        // Antes de las 14:30 en sábado → sin almuerzo automático
+      if (_minsSal <= 15 * 60) {
+        // Hasta las 15:00 en sábado → sin almuerzo automático
         _autoCrearCena(marcs, callback);
         return;
       }
-      // 14:30 o después → sí aplica almuerzo (turno extendido del sábado)
+      // Después de las 15:00 → sí aplica almuerzo (turno extendido del sábado)
     }
 
     var promises = [];
@@ -12112,7 +12114,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-K';
+var PA_VERSION = 'v2026-11-29-L';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
