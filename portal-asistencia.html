@@ -3586,6 +3586,22 @@ function _paSabadoDeFinde(fecha) {
   if (w === 0) d.setDate(d.getDate() - 1); else if (w !== 6) return null;
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
+// ¿Le toca trabajar ese día? Sábado/domingo cuenta si está de turno;
+// el domingo solo si su horario dice que trabaja domingo; respeta los
+// días laborales del horario. Lo usan "Sin marcación hoy", las faltas
+// automáticas y la revisión de pendientes.
+function _paDiaLaborable(emp, fecha) {
+  var d = new Date(fecha + 'T12:00:00').getDay();
+  if ((d === 6 || d === 0) && emp && _paEsTurnoFinde(emp.id, fecha)) return true;
+  var h = _horarioDeEmp(emp, d);
+  if (!h || !h.horaEntrada) return false;
+  if (h.trabaja === false) return false;
+  if (h.trabaja === true) return true;
+  if (d === 0) return h.trabajaDomingo === true;
+  if (d === 6 && h.trabajaSabado === false) return false;
+  if (Array.isArray(h.diasLaborales) && h.diasLaborales.length && h.diasLaborales.indexOf(d) < 0) return false;
+  return true;
+}
 function _paEsTurnoFinde(empId, fecha) {
   var sab = _paSabadoDeFinde(fecha); if (!sab) return false;
   var t = (PA.turnosFinde || {})[sab];
@@ -5771,11 +5787,7 @@ function _paFaltasDelDia(fecha, incs, comps, vacs, activoFresco) {
       if (yaGenerada[emp.id]) return;            // ya existe
       var ingreso = emp.fechaIngreso || emp.fechaContratacion || '';
       if (ingreso && fecha < ingreso) return;    // aún no trabajaba aquí
-      var horEmp = _horarioDeEmp(emp, diaSemana);
-      if (!horEmp || !horEmp.horaEntrada) return;
-      if (horEmp.trabaja === false) return;
-      if (diaSemana === 6 && horEmp.trabajaSabado === false) return;
-      if (diaSemana === 0 && !(horEmp.trabaja === true || horEmp.trabajaDomingo === true)) return;
+      if (!_paDiaLaborable(emp, fecha)) return;
 
       var motivo = 'Generado automáticamente: el empleado no registró marcación de entrada '
         + 'y no cuenta con incapacidad, vacaciones ni compensatorio registrados al corte de medianoche del ' + fecha + '.';
@@ -6089,8 +6101,7 @@ function _paAdminHoyRender(snap, snapInc, content, hoy, snapCanjes, snapHE, snap
     var _sinMarcHoy = (PA.empleados||[]).filter(function(emp) {
       if (emp.activo === false) return false;
       if (marcs[emp.id]) return false; // ya marcó algo
-      var _hor = _horarioDeEmp(emp, _hoyDiaSem);
-      return _hor && _hor.horaEntrada && _hor.trabaja !== false;
+      return _paDiaLaborable(emp, hoy);   // domingo/sábado: solo si le toca o está de turno
     });
     if (_sinMarcHoy.length > 0) {
       // Compensatorios Y canjes normales asignados/aprobados para hoy
@@ -12310,7 +12321,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-M';
+var PA_VERSION = 'v2026-11-29-N';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -12867,12 +12878,7 @@ window.addEventListener('DOMContentLoaded', function() {
   function _nomEmp(id, fallback){ var e = (PA.empleados || []).find(function(x){ return x.id === id; }); return (e && e.nombre) || fallback || id; }
   function _laborable(emp, f){
     if (typeof _horarioDeEmp !== 'function') return true;
-    var d = _dow(f), h = _horarioDeEmp(emp, d);
-    if (!h || !h.horaEntrada) return false;
-    if (h.trabaja === false) return false;
-    if (d === 6 && h.trabajaSabado === false) return false;
-    if (d === 0 && !(h.trabaja === true || h.trabajaDomingo === true)) return false;
-    return true;
+    return _paDiaLaborable(emp, f);
   }
 
   // Desde cuándo se revisan marcaciones y ausencias. Las solicitudes
