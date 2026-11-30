@@ -1004,6 +1004,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#141414!import
     <button type="button" class="tab-btn" onclick="paAdminTab('emps')"><span class="ti">👥</span><span class="tl">Empleados</span></button>
     <button type="button" class="tab-btn" onclick="paAdminTab('reporte')"><span class="ti">📊</span><span class="tl">Reporte</span></button>
     <button type="button" class="tab-btn" onclick="paAdminTab('acciones')"><span class="ti">📋</span><span class="tl">APs</span></button>
+    <button type="button" class="tab-btn" onclick="paAdminTab('turnos')"><span class="ti">🗓</span><span class="tl">Turnos</span></button>
     <button type="button" class="tab-btn" onclick="paAdminTab('config')"><span class="ti">⚙️</span><span class="tl">Config</span></button>
   </div>
   <div class="portal-body" style="overflow-y:auto;padding-top:16px" id="adminContent">
@@ -4121,7 +4122,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
     var _descBase = (entradaTipo === 'entrada_adicional' ? 'Trabajo adicional — jornada ' : 'Auto-calculado — jornada ') + fechaHE;
     if (calc.minCena) _descBase += ' · −' + calc.minCena + ' min de cena';
     if (calc.deTurnoFinde) _descBase += ' · 🔁 de turno de fin de semana';
-    if (calc.domingoSinTurno) _descBase += ' · ⚠️ DOMINGO SIN TURNO ASIGNADO — se contó la jornada completa; si estaba de turno, asígnalo en Config → Turno de fin de semana';
+    if (calc.domingoSinTurno) _descBase += ' · ⚠️ DOMINGO SIN TURNO ASIGNADO — se contó la jornada completa; si estaba de turno, asígnalo en Empleados → 🔁 Turno y compensatorio';
 
     // Si el día estaba marcado como NO laborable en el horario del
     // empleado, la jornada COMPLETA se contó como extra — eso puede ser
@@ -5892,6 +5893,7 @@ function _paShowAdminPanel() {
     {id:'emps',     label:'👥 Empleados'},
     {id:'reporte',  label:'📊 Reporte'},
     {id:'acciones', label:'📋 APs'},
+    {id:'turnos',   label:'🗓 Turnos'},
     {id:'config',   label:'⚙️ Config'}
   ];
 
@@ -5940,7 +5942,7 @@ function paAdminTab(tab) {
   PA.adminTab = tab || 'hoy';
 
   // Resaltar tab activo — usar style directo ya que los botones tienen estilos inline
-  ['hoy','emps','reporte','acciones','config'].forEach(function(t) {
+  ['hoy','emps','reporte','acciones','turnos','config'].forEach(function(t) {
     var el = document.getElementById('atab_' + t);
     if (!el) return;
     if (t === tab) {
@@ -5979,6 +5981,7 @@ function paAdminTab(tab) {
     if (tab === 'reporte') paAdminReporte(content);
     if (tab === 'acciones') paAdminAcciones(content);
     if (tab === 'config')  paAdminConfig(content);
+    if (tab === 'turnos')  paAdminTurnos(content);
     if (_prevScroll > 0) {
       // Restaurar tras el siguiente frame, dando tiempo a que el contenido
       // (a veces async) termine de pintarse
@@ -8888,7 +8891,7 @@ function _paCargarAusenciasPeriodo(cb) {
 
 // (nov-2026) ELIMINADO: detección y asignación AUTOMÁTICA de compensatorios de fin de semana.
 // Los días compensatorios los asigna el administrador a mano (paAsignarCompensatorioManual),
-// y quién está de turno se define en Config → Turno de fin de semana.
+// y quién está de turno se asigna en cada empleado (🔁 Turno y compensatorio).
 
 
 
@@ -9365,6 +9368,213 @@ function _paCardTurnoFinde() {
     + (prox ? '<div style="margin-top:12px;border-top:1px solid var(--border);padding-top:8px"><div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px">ÚLTIMOS TURNOS</div>'+prox+'</div>' : '')
     + '</div></div>';
 }
+
+// ═══════════════════════════════════════════════════════════════
+// TURNOS DE FIN DE SEMANA + COMPENSATORIO (nov-2026)
+// Se asignan desde la tarjeta de cada empleado: el fin de semana de
+// turno y, en el mismo paso, su(s) día(s) compensatorio(s).
+// La pestaña 🗓 Turnos muestra el calendario del mes.
+// Datos: paConfig.turnosFinde[sábado] (lo usa el cálculo de HE) y
+// paCanjes con esCompensatorio:true, tipoComp:'turno', turnoSabado.
+// ═══════════════════════════════════════════════════════════════
+function _paYmd(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function _paSumDias(f, n) { var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return _paYmd(d); }
+function _paFmtF(f) { var d = new Date(f + 'T12:00:00'); return ['dom','lun','mar','mié','jue','vie','sáb'][d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth()+1); }
+function _paNomCorto(n) { var p = String(n || '').trim().split(/\s+/); return p.length > 1 ? p[0] + ' ' + p[1].charAt(0) + '.' : (p[0] || ''); }
+function _paEscT(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+var _PA_COMP_FUERA = { rechazado:1, rechazada:1, anulado:1, anulada:1, cancelado:1, cancelada:1 };
+function _paCompsCargar(forzar) {
+  if (!forzar && PA._compCache && Date.now() - PA._compCache.t < 120000) return Promise.resolve(PA._compCache.l);
+  return paDb.collection('paCanjes').where('empresa','==',PA.empresa).where('esCompensatorio','==',true).get().then(function(snap){
+    var l = [];
+    snap.forEach(function(d){ var x = d.data(); x._id = d.id; if (!_PA_COMP_FUERA[x.estado] && x.fechaLibre) l.push(x); });
+    PA._compCache = { t: Date.now(), l: l };
+    return l;
+  });
+}
+function _paTurnosDeEmp(empId) {
+  var T = PA.turnosFinde || {};
+  return Object.keys(T).filter(function(k){ return (T[k].empIds || []).indexOf(empId) >= 0; }).sort().reverse();
+}
+
+function paAbrirTurnoEmp(empId) {
+  var emps = (PA.empleados || []).filter(function(e){ return e.activo !== false; }).sort(function(a,b){ return (a.nombre||'').localeCompare(b.nombre||''); });
+  var emp = empId ? (PA.empleados || []).find(function(e){ return e.id === empId; }) : null;
+  var sab = _paProximoSabado();
+  var old = document.getElementById('paTurnoOv'); if (old) old.remove();
+  var ov = document.createElement('div'); ov.id = 'paTurnoOv';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:8700;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px';
+  var inp = 'width:100%;padding:10px;background:var(--surface2);border:1.5px solid var(--border);border-radius:9px;color:var(--text);font-size:14px;font-family:inherit;box-sizing:border-box';
+  var lab = 'font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;display:block;margin:12px 0 5px';
+  ov.innerHTML = '<div style="background:var(--surface);color:var(--text);border-radius:16px;width:min(440px,100%);max-height:92vh;overflow:auto;padding:18px 18px 16px;box-shadow:0 20px 50px rgba(0,0,0,.35)">'
+    + '<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-size:16px;font-weight:800">🔁 Turno y compensatorio</div>'
+    + '<button onclick="document.getElementById(\'paTurnoOv\').remove()" style="border:none;background:var(--surface2);border-radius:8px;padding:6px 10px;cursor:pointer;font-family:inherit">✕</button></div>'
+    + (emp ? '<div style="font-size:14px;font-weight:700;margin-top:6px">' + _paEscT(emp.nombre) + '</div><input type="hidden" id="ptEmp" value="' + _paEscT(emp.id) + '">'
+           : '<label style="' + lab + '">Empleado</label><select id="ptEmp" style="' + inp + '" onchange="_paTurnoEmpLista()"><option value="">— Elegir —</option>'
+             + emps.map(function(e){ return '<option value="' + _paEscT(e.id) + '">' + _paEscT(e.nombre) + '</option>'; }).join('') + '</select>')
+    + '<label style="' + lab + '">Fin de semana de turno (elige el sábado)</label>'
+    + '<input type="date" id="ptSab" value="' + sab + '" style="' + inp + '">'
+    + '<div style="font-size:11.5px;color:var(--muted);margin-top:4px">Sábado 12:00 m.–5:00 p.m. y domingo 8:00 a.m.–5:00 p.m. cuentan como jornada normal; fuera de eso es hora extra.</div>'
+    + '<label style="' + lab + '">Día compensatorio</label>'
+    + '<input type="date" id="ptComp1" style="' + inp + '">'
+    + '<label style="' + lab + '">Segundo día compensatorio (opcional)</label>'
+    + '<input type="date" id="ptComp2" style="' + inp + '">'
+    + '<button onclick="_paTurnoEmpGuardar(this)" style="width:100%;margin-top:16px;padding:13px;background:#2563EB;color:#fff;border:none;border-radius:11px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit">💾 Asignar turno y compensatorio</button>'
+    + '<div id="ptLista" style="margin-top:14px"></div></div>';
+  document.body.appendChild(ov);
+  _paTurnoEmpLista();
+}
+function _paTurnoEmpLista() {
+  var box = document.getElementById('ptLista'); if (!box) return;
+  var empId = (document.getElementById('ptEmp') || {}).value || '';
+  if (!empId) { box.innerHTML = ''; return; }
+  var ks = _paTurnosDeEmp(empId).slice(0, 8);
+  if (!ks.length) { box.innerHTML = '<div style="font-size:12px;color:var(--muted)">Sin turnos asignados.</div>'; return; }
+  box.innerHTML = '<div style="font-size:12px;color:var(--muted)">Cargando turnos…</div>';
+  _paCompsCargar().then(function(comps){
+    box.innerHTML = '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px">Turnos de este empleado</div>'
+      + ks.map(function(k){
+          var cs = comps.filter(function(c){ return c.empleadoId === empId && c.turnoSabado === k; }).map(function(c){ return _paFmtF(c.fechaLibre); });
+          return '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;margin-bottom:6px;font-size:12.5px">'
+            + '<div style="flex:1"><b>' + _paFmtF(k) + ' – ' + _paFmtF(_paSumDias(k, 1)) + '</b><div style="color:#16834A;font-size:12px">🌴 Libre: ' + (cs.length ? cs.join(', ') : '<span style="color:#B45309">sin compensatorio</span>') + '</div></div>'
+            + '<button onclick="_paTurnoEmpQuitar(\'' + empId + '\',\'' + k + '\')" style="border:1px solid rgba(214,40,40,.35);background:rgba(214,40,40,.08);color:#B3261E;border-radius:8px;padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit">Quitar</button></div>';
+        }).join('');
+  }).catch(function(e){ box.innerHTML = '<div style="color:#B3261E;font-size:12px">Error: ' + _paEscT(e.message) + '</div>'; });
+}
+function _paTurnoEmpGuardar(btn) {
+  var empId = (document.getElementById('ptEmp') || {}).value || '';
+  var emp = (PA.empleados || []).find(function(e){ return e.id === empId; });
+  if (!emp) { paToast('Elige el empleado', true); return; }
+  var sab = _paSabadoDeFinde((document.getElementById('ptSab') || {}).value || '');
+  if (!sab) { paToast('Elige el sábado del fin de semana de turno', true); return; }
+  var dom = _paSumDias(sab, 1);
+  var c1 = (document.getElementById('ptComp1') || {}).value || '', c2 = (document.getElementById('ptComp2') || {}).value || '';
+  if (!c1) { paToast('Asigna el día compensatorio', true); return; }
+  var comps = [c1].concat(c2 && c2 !== c1 ? [c2] : []);
+  if (comps.some(function(c){ return c === sab || c === dom; })) { paToast('El compensatorio no puede ser el mismo fin de semana del turno', true); return; }
+  var t = (PA.turnosFinde || {})[sab] || {};
+  var ids = (t.empIds || []).slice(), noms = (t.nombres || []).slice();
+  if (ids.indexOf(empId) >= 0) { paToast(emp.nombre + ' ya está de turno ese fin de semana. Quítalo primero si quieres cambiarlo.', true); return; }
+  ids.push(empId); noms.push(emp.nombre);
+  var quien = _paQuien(), ahora = Date.now();
+  var reg = { empIds: ids, nombres: noms, asignadoPor: quien, ts: ahora };
+  var upd = {}; upd['turnosFinde.' + sab] = reg;
+  if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+  var batch = paDb.batch();
+  batch.update(paDb.collection('paConfig').doc(PA.empresa), upd);
+  comps.forEach(function(f){
+    batch.set(paDb.collection('paCanjes').doc(), {
+      empresa: PA.empresa, empleadoId: empId, empleadoNombre: emp.nombre, cargo: emp.cargo || '',
+      esCompensatorio: true, esAutoTurno: false, esManual: true, tipoComp: 'turno', turnoSabado: sab,
+      fechaLibre: f, diasLibres: 1, horasLibres: 8,
+      motivo: 'Compensatorio por turno del fin de semana ' + _paFmtF(sab) + ' – ' + _paFmtF(dom),
+      estado: 'asignado', aprobadoTs: ahora, aprobadoPor: quien, ts: ahora, folio: 'COMP-TURNO-' + paGenId().toUpperCase()
+    });
+  });
+  batch.commit().then(function(){
+    PA.turnosFinde = PA.turnosFinde || {}; PA.turnosFinde[sab] = reg; PA._compCache = null;
+    paToast('✅ ' + emp.nombre + ': turno ' + _paFmtF(sab) + '–' + _paFmtF(dom) + ' · libre ' + comps.map(_paFmtF).join(', '));
+    if (typeof _paRecalcularHEPendientes === 'function') _paRecalcularHEPendientes([empId]);
+    var ov = document.getElementById('paTurnoOv'); if (ov) ov.remove();
+    if (PA.adminTab === 'turnos') paAdminTab('turnos');
+  }).catch(function(e){
+    paToast('Error: ' + e.message, true);
+    if (btn) { btn.disabled = false; btn.textContent = '💾 Asignar turno y compensatorio'; }
+  });
+}
+function _paTurnoEmpQuitar(empId, sab) {
+  var emp = (PA.empleados || []).find(function(e){ return e.id === empId; }) || { nombre: empId };
+  paConfirm('¿Quitar el turno del ' + _paFmtF(sab) + ' a ' + emp.nombre + '? También se borra su compensatorio de ese turno.', function(){
+    _paCompsCargar(true).then(function(comps){
+      var t = (PA.turnosFinde || {})[sab] || {};
+      var ids = [], noms = [];
+      (t.empIds || []).forEach(function(id, i){ if (id !== empId) { ids.push(id); noms.push((t.nombres || [])[i] || ''); } });
+      var reg = { empIds: ids, nombres: noms, asignadoPor: _paQuien(), ts: Date.now() };
+      var upd = {}; upd['turnosFinde.' + sab] = reg;
+      var batch = paDb.batch();
+      batch.update(paDb.collection('paConfig').doc(PA.empresa), upd);
+      comps.filter(function(c){ return c.empleadoId === empId && c.turnoSabado === sab; })
+           .forEach(function(c){ batch.delete(paDb.collection('paCanjes').doc(c._id)); });
+      return batch.commit().then(function(){
+        PA.turnosFinde[sab] = reg; PA._compCache = null;
+        paToast('Turno quitado');
+        if (typeof _paRecalcularHEPendientes === 'function') _paRecalcularHEPendientes([empId]);
+        _paTurnoEmpLista();
+        if (PA.adminTab === 'turnos') paAdminTab('turnos');
+      });
+    }).catch(function(e){ paToast('Error: ' + e.message, true); });
+  });
+}
+
+// ── Pestaña 🗓 Turnos: calendario mensual ──────────────────────
+function paAdminTurnosMes(delta) {
+  var m = PA._calMes || paHoy().slice(0, 7);
+  var d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + delta);
+  PA._calMes = _paYmd(d).slice(0, 7);
+  paAdminTab('turnos');
+}
+function paAdminTurnos(content) {
+  var mes = PA._calMes || (PA._calMes = paHoy().slice(0, 7));
+  content.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">Cargando calendario…</div>';
+  _paCompsCargar().then(function(comps){
+    var MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+    var y = +mes.slice(0, 4), mo = +mes.slice(5, 7) - 1;
+    var primero = new Date(y, mo, 1, 12), dias = new Date(y, mo + 1, 0).getDate();
+    var offset = (primero.getDay() + 6) % 7;           // semana empieza lunes
+    var hoy = paHoy(), T = PA.turnosFinde || {};
+    var compsMes = comps.filter(function(c){ return c.fechaLibre.slice(0, 7) === mes; });
+    var chip = function(txt, bg, fg){ return '<div style="font-size:9.5px;line-height:1.2;font-weight:700;background:' + bg + ';color:' + fg + ';border-radius:5px;padding:2px 3px;margin-top:2px;white-space:normal;overflow-wrap:anywhere">' + txt + '</div>'; };
+    var h = '<div style="max-width:900px;margin:0 auto">'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'
+      + '<button onclick="paAdminTurnosMes(-1)" style="padding:8px 12px;border-radius:9px;border:1.5px solid var(--border);background:var(--surface);cursor:pointer;font-family:inherit;font-size:14px">◀</button>'
+      + '<div style="flex:1;text-align:center;font-size:17px;font-weight:800">' + MESES[mo] + ' ' + y + '</div>'
+      + '<button onclick="paAdminTurnosMes(1)" style="padding:8px 12px;border-radius:9px;border:1.5px solid var(--border);background:var(--surface);cursor:pointer;font-family:inherit;font-size:14px">▶</button></div>'
+      + '<button onclick="paAbrirTurnoEmp()" style="width:100%;margin-bottom:10px;padding:12px;background:#2563EB;color:#fff;border:none;border-radius:11px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit">➕ Asignar turno y compensatorio</button>'
+      + '<div style="display:flex;gap:12px;font-size:11.5px;margin-bottom:8px;justify-content:center"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#DBEAFE;border:1px solid #2563EB"></span> De turno</span><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#DCFCE7;border:1px solid #16834A"></span> Día libre compensatorio</span></div>'
+      + '<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px">'
+      + ['L','M','M','J','V','S','D'].map(function(x, i){ return '<div style="text-align:center;font-size:11px;font-weight:800;color:' + (i >= 5 ? '#2563EB' : 'var(--muted)') + ';padding:3px 0">' + x + '</div>'; }).join('');
+    for (var i = 0; i < offset; i++) h += '<div></div>';
+    for (var dd = 1; dd <= dias; dd++) {
+      var f = mes + '-' + String(dd).padStart(2, '0');
+      var w = new Date(f + 'T12:00:00').getDay();
+      var cel = '';
+      if (w === 6 || w === 0) {
+        var tr = T[_paSabadoDeFinde(f)] || {};
+        (tr.nombres || []).forEach(function(n){ cel += chip('🔁 ' + _paEscT(String(n||'').split(/\s+/)[0]), '#DBEAFE', '#1E40AF'); });
+      }
+      compsMes.forEach(function(c){ if (c.fechaLibre === f) cel += chip('🌴 ' + _paEscT(String(c.empleadoNombre||'').split(/\s+/)[0]), '#DCFCE7', '#166534'); });
+      h += '<div style="min-height:64px;background:var(--surface);border:' + (f === hoy ? '2px solid #141414' : '1px solid var(--border)') + ';border-radius:8px;padding:3px 3px 4px;overflow:hidden">'
+        + '<div style="font-size:11px;font-weight:800;color:' + (w === 6 || w === 0 ? '#2563EB' : 'var(--text)') + '">' + dd + '</div>' + cel + '</div>';
+    }
+    h += '</div>';
+    // Detalle del mes
+    var sabs = Object.keys(T).filter(function(k){ return (k.slice(0, 7) === mes || _paSumDias(k, 1).slice(0, 7) === mes) && (T[k].empIds || []).length; }).sort();
+    h += '<div style="margin-top:16px;font-size:13px;font-weight:800">Turnos del mes</div>';
+    if (!sabs.length) h += '<div style="font-size:12.5px;color:var(--muted);padding:8px 0">No hay turnos asignados este mes.</div>';
+    sabs.forEach(function(k){
+      h += '<div style="background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:10px 12px;margin-top:8px">'
+        + '<div style="font-size:13px;font-weight:800;color:#2563EB">' + _paFmtF(k) + ' – ' + _paFmtF(_paSumDias(k, 1)) + '</div>';
+      (T[k].empIds || []).forEach(function(id, ix){
+        var nom = (T[k].nombres || [])[ix] || id;
+        var cs = comps.filter(function(c){ return c.empleadoId === id && c.turnoSabado === k; }).map(function(c){ return _paFmtF(c.fechaLibre); });
+        h += '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:12.5px">'
+          + '<div style="flex:1"><b>' + _paEscT(nom) + '</b> · <span style="color:' + (cs.length ? '#16834A' : '#B45309') + '">' + (cs.length ? '🌴 libre ' + cs.join(', ') : 'sin compensatorio') + '</span></div>'
+          + '<button onclick="_paTurnoEmpQuitar(\'' + id + '\',\'' + k + '\')" style="border:1px solid rgba(214,40,40,.35);background:rgba(214,40,40,.08);color:#B3261E;border-radius:8px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">Quitar</button></div>';
+      });
+      h += '</div>';
+    });
+    var sueltos = compsMes.filter(function(c){ return !c.turnoSabado; });
+    if (sueltos.length) {
+      h += '<div style="margin-top:14px;font-size:13px;font-weight:800">Otros días libres compensatorios del mes</div>'
+        + sueltos.sort(function(a, b){ return a.fechaLibre < b.fechaLibre ? -1 : 1; }).map(function(c){
+            return '<div style="font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--border)">' + _paFmtF(c.fechaLibre) + ' · <b>' + _paEscT(c.empleadoNombre || '') + '</b> <span style="color:var(--muted)">' + _paEscT(c.motivo || '') + '</span></div>';
+          }).join('');
+    }
+    h += '<button onclick="paRecalcularTodasHEPend(this)" style="width:100%;margin-top:16px;padding:10px;background:transparent;border:1.5px solid #2563EB;color:#2563EB;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit">🔄 Recalcular HE pendientes con las reglas actuales</button>';
+    content.innerHTML = h + '</div>';
+  }).catch(function(e){ content.innerHTML = '<div style="padding:30px;color:#B3261E">Error: ' + _paEscT(e.message) + '</div>'; });
+}
+
 function paRecalcularTodasHEPend(btn) {
   var ids = (PA.empleados || []).map(function(e){ return e.id; });
   if (!ids.length) return;
@@ -9626,8 +9836,7 @@ function paAdminConfig(content) {
     +'<button onclick="paQuincenaSig()" style="flex:1;padding:11px;background:rgba(180,83,9,.1);border:1.5px solid rgba(180,83,9,.3);color:#B45309;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit">⏭ Sig.</button>'
     +'</div></div></div>';
 
-  // ── 0b. TURNO DE FIN DE SEMANA (asignado por el admin) ──────
-  html += _paCardTurnoFinde();
+  // (Los turnos de fin de semana se asignan en cada empleado y se ven en la pestaña 🗓 Turnos)
 
     // ── 1. HORARIO GENERAL ──────────────────────────────────────
   html += '<div style="background:var(--surface);border:2px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:12px">'
@@ -10173,6 +10382,7 @@ function _paAdminEmpsRender(content) {
     // Botones de acción
     html += '<div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px;border-top:1.5px solid #C4956A;background:var(--surface2)">';
     html += '<button class="_btn-edit-emp" data-eid="' + eid + '" style="padding:7px 10px;background:var(--surface);border:1.5px solid var(--border);border-radius:8px;font-size:11px;cursor:pointer;font-family:inherit;color:var(--text)">✏ Editar</button>';
+    if (_empActivo) html += '<button onclick="paAbrirTurnoEmp(\''+eid+'\')" style="padding:7px 10px;background:rgba(37,99,235,.10);border:1.5px solid rgba(37,99,235,.35);color:#2563EB;border-radius:8px;cursor:pointer;font-size:11px;font-weight:700;font-family:inherit">🔁 Turno y compensatorio</button>';
     html += '<button onclick="paToggleActivoEmp(\''+eid+'\')" style="padding:7px 10px;background:' + (_empActivo?'rgba(248,81,73,.12)':'rgba(46,160,67,.12)') + ';border:1px solid ' + (_empActivo?'rgba(248,81,73,.3)':'rgba(46,160,67,.3)') + ';color:' + (_empActivo?'#f85149':'#3fb950') + ';border-radius:8px;cursor:pointer;font-size:11px;font-family:inherit">' + (_empActivo?'⛔ Desactivar':'✅ Activar') + '</button>';
     if (devStatus === '📱 Vinculado') {
       html += '<button class="_btn-desvincul" data-empid="' + eid + '" data-nom="' + enom + '" style="padding:7px 10px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);border-radius:8px;cursor:pointer;font-size:11px;font-family:inherit">🔌 Desvincular</button>';
@@ -10319,7 +10529,6 @@ function _paCargarPanelEmp(empId) {
     html += "<div style=\"font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:8px\">✋ Asignación manual</div>";
     html += "<div style=\"display:flex;gap:8px;flex-wrap:wrap\">";
     html += "<button class=\"_btn-asign-he\" data-eid=\"" + empId + "\" data-nom=\"" + esc(emp.nombre||"") + "\" data-diurna=\"" + heDiurNeto.toFixed(2) + "\" data-nocturna=\"" + heNoctNeto.toFixed(2) + "\" style=\"flex:1;min-width:120px;padding:9px;background:rgba(0,107,63,.1);border:1.5px solid rgba(0,107,63,.25);border-radius:9px;color:#006B3F;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit\">🔄 Canjear HE</button>";
-    html += "<button class=\"_btn-asign-comp\" data-eid=\"" + empId + "\" data-nom=\"" + esc(emp.nombre||"") + "\" style=\"flex:1;min-width:120px;padding:9px;background:rgba(180,83,9,.08);border:1.5px solid rgba(180,83,9,.25);border-radius:9px;color:#B45309;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit\">🔄 Asignar compensatorio</button>";
     html += "</div></div>";
 
     // ── Incapacidades / Permisos — activos o recientes, editables ──
@@ -10444,21 +10653,8 @@ function _paCargarPanelEmp(empId) {
       html += "</div></div>";
     }
 
-    // Asignar compensatorio manual (Viernes / Sábado completos)
-    html += "<div style=\"margin-bottom:10px;border:1.5px solid rgba(31,111,67,.3);border-radius:10px;overflow:hidden\">";
-    html += "<button onclick=\"paTogSection('psCompM"+empId+"')\" style=\"width:100%;display:flex;justify-content:space-between;align-items:center;padding:9px 12px;background:rgba(31,111,67,.07);border:none;cursor:pointer;font-family:inherit\">";
-    html += "<span style=\"font-size:12px;font-weight:700;color:#006B3F\">🗓️ Asignar día compensatorio</span>";
-    html += "<span id=\"psCompM"+empId+"_ico\" style=\"font-size:12px;color:var(--muted)\">▶</span></button>";
-    html += "<div id=\"psCompM"+empId+"\" style=\"display:none;padding:10px 12px\">";
-    html += "<div style=\"font-size:11px;color:var(--muted);margin-bottom:10px\">Asigna manualmente días libres compensatorios (viernes y/o sábado completos). Puedes llenar uno o ambos.</div>";
-    html += "<label style=\"font-size:10px;color:var(--text);font-weight:700;display:block;margin-bottom:4px\">VIERNES LIBRE</label>";
-    html += "<input type=\"date\" id=\"compManVie_"+empId+"\" style=\"width:100%;padding:9px;background:var(--surface);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;box-sizing:border-box;margin-bottom:10px\">";
-    html += "<label style=\"font-size:10px;color:var(--text);font-weight:700;display:block;margin-bottom:4px\">SÁBADO LIBRE</label>";
-    html += "<input type=\"date\" id=\"compManSab_"+empId+"\" style=\"width:100%;padding:9px;background:var(--surface);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;box-sizing:border-box;margin-bottom:10px\">";
-    html += "<label style=\"font-size:10px;color:var(--text);font-weight:700;display:block;margin-bottom:4px\">MOTIVO</label>";
-    html += "<input type=\"text\" id=\"compManMotivo_"+empId+"\" placeholder=\"Ej: turno de fin de semana\" style=\"width:100%;padding:9px;background:var(--surface);border:1.5px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;box-sizing:border-box;margin-bottom:10px\">";
-    html += "<button class=\"_btn-asignar-comp-manual\" data-eid=\""+empId+"\" data-nom=\""+esc(emp.nombre||"")+"\" data-cargo=\""+esc(emp.cargo||"")+"\" style=\"width:100%;padding:10px;background:#006B3F;color:#fff;border:none;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit\">💾 Asignar</button>";
-    html += "</div></div>";
+    // Turno de fin de semana + compensatorio (se asignan juntos)
+    html += "<button onclick=\"paAbrirTurnoEmp('"+empId+"')\" style=\"width:100%;margin-bottom:10px;padding:11px;background:rgba(37,99,235,.08);border:1.5px solid rgba(37,99,235,.35);border-radius:10px;color:#2563EB;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit\">🔁 Turno de fin de semana y compensatorio</button>";
 
     // Incapacidades
     if (incPend.length) {
@@ -12114,7 +12310,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-L';
+var PA_VERSION = 'v2026-11-29-M';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
