@@ -9414,23 +9414,23 @@ function paAbrirTurnoEmp(empId) {
   var sab = _paProximoSabado();
   var old = document.getElementById('paTurnoOv'); if (old) old.remove();
   var ov = document.createElement('div'); ov.id = 'paTurnoOv';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:8700;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:14px';
-  var inp = 'width:100%;padding:10px;background:var(--surface2);border:1.5px solid var(--border);border-radius:9px;color:var(--text);font-size:14px;font-family:inherit;box-sizing:border-box';
-  var lab = 'font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;display:block;margin:12px 0 5px';
-  ov.innerHTML = '<div style="background:var(--surface);color:var(--text);border-radius:16px;width:min(440px,100%);max-height:92vh;overflow:auto;padding:18px 18px 16px;box-shadow:0 20px 50px rgba(0,0,0,.35)">'
-    + '<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-size:16px;font-weight:800">🔁 Turno y compensatorio</div>'
-    + '<button onclick="document.getElementById(\'paTurnoOv\').remove()" style="border:none;background:var(--surface2);border-radius:8px;padding:6px 10px;cursor:pointer;font-family:inherit">✕</button></div>'
+  ov.style.cssText = 'position:fixed;inset:0;z-index:8700;background:rgba(20,20,20,.45);display:flex;align-items:center;justify-content:center;padding:14px';
+  var inp = 'width:100%;padding:12px;background:#EFEFEA;border:1.5px solid transparent;border-radius:14px;color:#141414;font-size:15px;font-family:inherit;box-sizing:border-box';
+  var lab = 'font-size:12.5px;font-weight:700;color:#62625D;display:block;margin:14px 0 6px';
+  ov.innerHTML = '<div style="background:#fff;color:#141414;border-radius:24px;width:min(440px,100%);max-height:92vh;overflow:auto;padding:20px 20px 18px;box-shadow:0 20px 50px rgba(0,0,0,.25)">'
+    + '<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;font-size:19px;font-weight:800;letter-spacing:-.3px">Turno y día libre</div>'
+    + '<button onclick="document.getElementById(\'paTurnoOv\').remove()" style="border:none;background:#EFEFEA;border-radius:18px;width:36px;height:36px;cursor:pointer;font-family:inherit;box-shadow:none">✕</button></div>'
     + (emp ? '<div style="font-size:14px;font-weight:700;margin-top:6px">' + _paEscT(emp.nombre) + '</div><input type="hidden" id="ptEmp" value="' + _paEscT(emp.id) + '">'
            : '<label style="' + lab + '">Empleado</label><select id="ptEmp" style="' + inp + '" onchange="_paTurnoEmpLista()"><option value="">— Elegir —</option>'
              + emps.map(function(e){ return '<option value="' + _paEscT(e.id) + '">' + _paEscT(e.nombre) + '</option>'; }).join('') + '</select>')
     + '<label style="' + lab + '">Fin de semana de turno (elige el sábado)</label>'
     + '<input type="date" id="ptSab" value="' + sab + '" style="' + inp + '">'
     + '<div style="font-size:11.5px;color:var(--muted);margin-top:4px">Sábado 12:00 m.–5:00 p.m. y domingo 8:00 a.m.–5:00 p.m. cuentan como jornada normal; fuera de eso es hora extra.</div>'
-    + '<label style="' + lab + '">Día compensatorio</label>'
+    + '<label style="' + lab + '">Día libre compensatorio</label>'
     + '<input type="date" id="ptComp1" style="' + inp + '">'
-    + '<label style="' + lab + '">Segundo día compensatorio (opcional)</label>'
+    + '<label style="' + lab + '">Segundo día libre (opcional)</label>'
     + '<input type="date" id="ptComp2" style="' + inp + '">'
-    + '<button onclick="_paTurnoEmpGuardar(this)" style="width:100%;margin-top:16px;padding:13px;background:#2563EB;color:#fff;border:none;border-radius:11px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit">💾 Asignar turno y compensatorio</button>'
+    + '<button onclick="_paTurnoEmpGuardar(this)" style="width:100%;margin-top:18px;padding:15px;background:linear-gradient(135deg,#FFE600,#FFB300);color:#141414;border:none;border-radius:16px;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit">Guardar turno y día libre</button>'
     + '<div id="ptLista" style="margin-top:14px"></div></div>';
   document.body.appendChild(ov);
   _paTurnoEmpLista();
@@ -9443,12 +9443,12 @@ function _paTurnoEmpLista() {
   if (!ks.length) { box.innerHTML = '<div style="font-size:12px;color:var(--muted)">Sin turnos asignados.</div>'; return; }
   box.innerHTML = '<div style="font-size:12px;color:var(--muted)">Cargando turnos…</div>';
   _paCompsCargar().then(function(comps){
-    box.innerHTML = '<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px">Turnos de este empleado</div>'
+    box.innerHTML = '<div style="font-size:12.5px;font-weight:700;color:#62625D;margin:4px 0 8px">Turnos de este empleado</div>'
       + ks.map(function(k){
           var cs = comps.filter(function(c){ return c.empleadoId === empId && c.turnoSabado === k; }).map(function(c){ return _paFmtF(c.fechaLibre); });
-          return '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:9px;margin-bottom:6px;font-size:12.5px">'
-            + '<div style="flex:1"><b>' + _paFmtF(k) + ' – ' + _paFmtF(_paSumDias(k, 1)) + '</b><div style="color:#16834A;font-size:12px">🌴 Libre: ' + (cs.length ? cs.join(', ') : '<span style="color:#B45309">sin compensatorio</span>') + '</div></div>'
-            + '<button onclick="_paTurnoEmpQuitar(\'' + empId + '\',\'' + k + '\')" style="border:1px solid rgba(214,40,40,.35);background:rgba(214,40,40,.08);color:#B3261E;border-radius:8px;padding:6px 9px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit">Quitar</button></div>';
+          return '<div style="display:flex;align-items:center;gap:8px;padding:11px 12px;background:#EFEFEA;border-radius:14px;margin-bottom:8px;font-size:13px">'
+            + '<div style="flex:1"><b>' + _paFmtF(k) + ' – ' + _paFmtF(_paSumDias(k, 1)) + '</b><div style="color:#16834A;font-size:12.5px">Libre: ' + (cs.length ? cs.join(', ') : '<span style="color:#B45309">sin compensatorio</span>') + '</div></div>'
+            + '<button onclick="_paTurnoEmpQuitar(\'' + empId + '\',\'' + k + '\')" style="border:none;background:#fff;color:#B3261E;border-radius:20px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:none">Quitar</button></div>';
         }).join('');
   }).catch(function(e){ box.innerHTML = '<div style="color:#B3261E;font-size:12px">Error: ' + _paEscT(e.message) + '</div>'; });
 }
@@ -9522,68 +9522,117 @@ function paAdminTurnosMes(delta) {
   var m = PA._calMes || paHoy().slice(0, 7);
   var d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + delta);
   PA._calMes = _paYmd(d).slice(0, 7);
-  paAdminTab('turnos');
+  PA._calSel = null;
+  paAdminTurnos(document.getElementById('paAdminContent') || document.getElementById('adminContent'));
+}
+function paAdminTurnosSel(f) {
+  PA._calSel = (PA._calSel === f) ? null : f;
+  _paTurnosPintar(document.getElementById('paAdminContent') || document.getElementById('adminContent'));
+}
+function paAdminTurnosVerLibres() {
+  PA._calVerLibres = !PA._calVerLibres;
+  _paTurnosPintar(document.getElementById('paAdminContent') || document.getElementById('adminContent'));
 }
 function paAdminTurnos(content) {
-  var mes = PA._calMes || (PA._calMes = paHoy().slice(0, 7));
-  content.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">Cargando calendario…</div>';
-  _paCompsCargar().then(function(comps){
-    var MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-    var y = +mes.slice(0, 4), mo = +mes.slice(5, 7) - 1;
-    var primero = new Date(y, mo, 1, 12), dias = new Date(y, mo + 1, 0).getDate();
-    var offset = (primero.getDay() + 6) % 7;           // semana empieza lunes
-    var hoy = paHoy(), T = PA.turnosFinde || {};
-    var compsMes = comps.filter(function(c){ return c.fechaLibre.slice(0, 7) === mes; });
-    var chip = function(txt, bg, fg){ return '<div style="font-size:9.5px;line-height:1.2;font-weight:700;background:' + bg + ';color:' + fg + ';border-radius:5px;padding:2px 3px;margin-top:2px;white-space:normal;overflow-wrap:anywhere">' + txt + '</div>'; };
-    var h = '<div style="max-width:900px;margin:0 auto">'
-      + '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'
-      + '<button onclick="paAdminTurnosMes(-1)" style="padding:8px 12px;border-radius:9px;border:1.5px solid var(--border);background:var(--surface);cursor:pointer;font-family:inherit;font-size:14px">◀</button>'
-      + '<div style="flex:1;text-align:center;font-size:17px;font-weight:800">' + MESES[mo] + ' ' + y + '</div>'
-      + '<button onclick="paAdminTurnosMes(1)" style="padding:8px 12px;border-radius:9px;border:1.5px solid var(--border);background:var(--surface);cursor:pointer;font-family:inherit;font-size:14px">▶</button></div>'
-      + '<button onclick="paAbrirTurnoEmp()" style="width:100%;margin-bottom:10px;padding:12px;background:#2563EB;color:#fff;border:none;border-radius:11px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit">➕ Asignar turno y compensatorio</button>'
-      + '<div style="display:flex;gap:12px;font-size:11.5px;margin-bottom:8px;justify-content:center"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#DBEAFE;border:1px solid #2563EB"></span> De turno</span><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#DCFCE7;border:1px solid #16834A"></span> Día libre compensatorio</span></div>'
-      + '<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px">'
-      + ['L','M','M','J','V','S','D'].map(function(x, i){ return '<div style="text-align:center;font-size:11px;font-weight:800;color:' + (i >= 5 ? '#2563EB' : 'var(--muted)') + ';padding:3px 0">' + x + '</div>'; }).join('');
-    for (var i = 0; i < offset; i++) h += '<div></div>';
-    for (var dd = 1; dd <= dias; dd++) {
-      var f = mes + '-' + String(dd).padStart(2, '0');
-      var w = new Date(f + 'T12:00:00').getDay();
-      var cel = '';
-      if (w === 6 || w === 0) {
-        var tr = T[_paSabadoDeFinde(f)] || {};
-        (tr.nombres || []).forEach(function(n){ cel += chip('🔁 ' + _paEscT(String(n||'').split(/\s+/)[0]), '#DBEAFE', '#1E40AF'); });
-      }
-      compsMes.forEach(function(c){ if (c.fechaLibre === f) cel += chip('🌴 ' + _paEscT(String(c.empleadoNombre||'').split(/\s+/)[0]), '#DCFCE7', '#166534'); });
-      h += '<div style="min-height:64px;background:var(--surface);border:' + (f === hoy ? '2px solid #141414' : '1px solid var(--border)') + ';border-radius:8px;padding:3px 3px 4px;overflow:hidden">'
-        + '<div style="font-size:11px;font-weight:800;color:' + (w === 6 || w === 0 ? '#2563EB' : 'var(--text)') + '">' + dd + '</div>' + cel + '</div>';
-    }
+  if (!PA._calMes) PA._calMes = paHoy().slice(0, 7);
+  content.innerHTML = '<div style="text-align:center;padding:40px;color:#62625D">Cargando…</div>';
+  _paCompsCargar().then(function(){ _paTurnosPintar(content); })
+    .catch(function(e){ content.innerHTML = '<div style="padding:30px;color:#B3261E">Error: ' + _paEscT(e.message) + '</div>'; });
+}
+// Estilo "Mis Finanzas": fondo gris cálido, tarjetas blancas redondeadas,
+// acento amarillo, puntos de color en el calendario y detalle al tocar un día.
+function _paTurnosPintar(content) {
+  if (!content) return;
+  var comps = (PA._compCache && PA._compCache.l) || [];
+  var C = { ink:'#141414', mut:'#62625D', pl:'#EFEFEA', line:'#E2E2DC', card:'#FFFFFF', y:'#FFE600',
+            blue:'#2563EB', blueBg:'#E8EFFE', green:'#16834A', greenBg:'#E6F4EC',
+            sh:'0 1px 2px rgba(0,0,0,.05),0 6px 18px rgba(0,0,0,.07)' };
+  var card = 'background:' + C.card + ';border-radius:20px;box-shadow:' + C.sh + ';padding:16px;margin-bottom:12px';
+  var MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  var mes = PA._calMes, y = +mes.slice(0, 4), mo = +mes.slice(5, 7) - 1;
+  var dias = new Date(y, mo + 1, 0).getDate(), offset = (new Date(y, mo, 1, 12).getDay() + 6) % 7;
+  var hoy = paHoy(), T = PA.turnosFinde || {}, sel = PA._calSel;
+  var compsMes = comps.filter(function(c){ return c.fechaLibre.slice(0, 7) === mes; });
+  var turnoDe = function(f){ var w = new Date(f + 'T12:00:00').getDay(); if (w !== 6 && w !== 0) return []; var t = T[_paSabadoDeFinde(f)] || {}; return (t.empIds || []).map(function(id, i){ return { id:id, nom:(t.nombres || [])[i] || id }; }); };
+  var libresDe = function(f){ return compsMes.filter(function(c){ return c.fechaLibre === f; }); };
+  var sabs = Object.keys(T).filter(function(k){ return (k.slice(0, 7) === mes || _paSumDias(k, 1).slice(0, 7) === mes) && (T[k].empIds || []).length; }).sort();
+  var nTurnos = sabs.reduce(function(a, k){ return a + (T[k].empIds || []).length; }, 0);
+  var btnC = 'width:38px;height:38px;border-radius:19px;border:none;background:' + C.pl + ';color:' + C.ink + ';font-size:16px;cursor:pointer;font-family:inherit;box-shadow:none';
+
+  var h = '<div style="max-width:560px;margin:0 auto;padding:4px 2px 30px;color:' + C.ink + '">';
+  // Encabezado
+  h += '<div style="display:flex;align-items:center;gap:10px;margin:2px 4px 14px">'
+    + '<div style="flex:1"><div style="font-size:12px;color:' + C.mut + ';font-weight:600">Turnos y días libres</div>'
+    + '<div style="font-size:24px;font-weight:800;letter-spacing:-.4px">' + MESES[mo] + ' <span style="color:' + C.mut + ';font-weight:600">' + y + '</span></div></div>'
+    + '<button onclick="paAdminTurnosMes(-1)" style="' + btnC + '">‹</button>'
+    + '<button onclick="paAdminTurnosMes(1)" style="' + btnC + '">›</button></div>';
+  // Resumen + botón
+  h += '<div style="display:flex;gap:10px;margin-bottom:12px">'
+    + '<div style="flex:1;' + card + ';margin:0;padding:12px 14px"><div style="font-size:11.5px;color:' + C.mut + ';font-weight:600">De turno</div><div style="font-size:22px;font-weight:800;color:' + C.blue + '">' + nTurnos + '</div></div>'
+    + '<div style="flex:1;' + card + ';margin:0;padding:12px 14px"><div style="font-size:11.5px;color:' + C.mut + ';font-weight:600">Días libres</div><div style="font-size:22px;font-weight:800;color:' + C.green + '">' + compsMes.length + '</div></div></div>';
+  h += '<button onclick="paAbrirTurnoEmp()" style="width:100%;margin-bottom:12px;padding:15px;border:none;border-radius:16px;background:linear-gradient(135deg,#FFE600,#FFB300);color:#141414;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit;box-shadow:0 6px 16px rgba(255,179,0,.35)">＋ Asignar turno y día libre</button>';
+
+  // Calendario compacto
+  h += '<div style="' + card + '">'
+    + '<div style="display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;font-weight:700;color:' + C.mut + ';margin-bottom:6px">'
+    + ['L','M','M','J','V','S','D'].map(function(x){ return '<div>' + x + '</div>'; }).join('') + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px">';
+  for (var i = 0; i < offset; i++) h += '<div></div>';
+  for (var dd = 1; dd <= dias; dd++) {
+    var f = mes + '-' + String(dd).padStart(2, '0');
+    var nt = turnoDe(f).length, nl = libresDe(f).length, esSel = sel === f, esHoy = f === hoy;
+    var dots = (nt ? '<span style="width:6px;height:6px;border-radius:3px;background:' + C.blue + '"></span>' : '')
+             + (nl ? '<span style="width:6px;height:6px;border-radius:3px;background:' + C.green + '"></span>' : '');
+    h += '<button onclick="paAdminTurnosSel(\'' + f + '\')" style="height:48px;border:none;background:transparent;cursor:pointer;font-family:inherit;padding:0;box-shadow:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px">'
+      + '<span style="width:34px;height:34px;border-radius:17px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:' + (esSel || esHoy ? '800' : '600') + ';'
+      + (esSel ? 'background:' + C.ink + ';color:#fff' : esHoy ? 'background:' + C.y + ';color:' + C.ink : 'color:' + C.ink) + '">' + dd + '</span>'
+      + '<span style="display:flex;gap:3px;height:6px">' + dots + '</span></button>';
+  }
+  h += '</div><div style="display:flex;gap:14px;justify-content:center;margin-top:10px;font-size:11.5px;color:' + C.mut + '">'
+    + '<span><span style="display:inline-block;width:7px;height:7px;border-radius:4px;background:' + C.blue + ';margin-right:4px"></span>De turno</span>'
+    + '<span><span style="display:inline-block;width:7px;height:7px;border-radius:4px;background:' + C.green + ';margin-right:4px"></span>Día libre</span>'
+    + '<span style="color:' + C.mut + '">Toca un día para ver quién</span></div></div>';
+
+  // Detalle del día tocado
+  if (sel) {
+    var tt = turnoDe(sel), ll = libresDe(sel);
+    h += '<div style="' + card + '"><div style="font-size:15px;font-weight:800;margin-bottom:8px">' + _paFmtF(sel) + '</div>';
+    if (!tt.length && !ll.length) h += '<div style="font-size:13px;color:' + C.mut + '">Nadie de turno ni con día libre.</div>';
+    tt.forEach(function(p){ h += '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid ' + C.line + '"><span style="font-size:11px;font-weight:800;color:' + C.blue + ';background:' + C.blueBg + ';padding:3px 8px;border-radius:20px">TURNO</span><span style="font-size:14px;font-weight:600">' + _paEscT(p.nom) + '</span></div>'; });
+    ll.forEach(function(c){ h += '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid ' + C.line + '"><span style="font-size:11px;font-weight:800;color:' + C.green + ';background:' + C.greenBg + ';padding:3px 8px;border-radius:20px">LIBRE</span><span style="font-size:14px;font-weight:600">' + _paEscT(c.empleadoNombre || '') + '</span></div>'; });
     h += '</div>';
-    // Detalle del mes
-    var sabs = Object.keys(T).filter(function(k){ return (k.slice(0, 7) === mes || _paSumDias(k, 1).slice(0, 7) === mes) && (T[k].empIds || []).length; }).sort();
-    h += '<div style="margin-top:16px;font-size:13px;font-weight:800">Turnos del mes</div>';
-    if (!sabs.length) h += '<div style="font-size:12.5px;color:var(--muted);padding:8px 0">No hay turnos asignados este mes.</div>';
-    sabs.forEach(function(k){
-      h += '<div style="background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:10px 12px;margin-top:8px">'
-        + '<div style="font-size:13px;font-weight:800;color:#2563EB">' + _paFmtF(k) + ' – ' + _paFmtF(_paSumDias(k, 1)) + '</div>';
-      (T[k].empIds || []).forEach(function(id, ix){
-        var nom = (T[k].nombres || [])[ix] || id;
-        var cs = comps.filter(function(c){ return c.empleadoId === id && c.turnoSabado === k; }).map(function(c){ return _paFmtF(c.fechaLibre); });
-        h += '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:12.5px">'
-          + '<div style="flex:1"><b>' + _paEscT(nom) + '</b> · <span style="color:' + (cs.length ? '#16834A' : '#B45309') + '">' + (cs.length ? '🌴 libre ' + cs.join(', ') : 'sin compensatorio') + '</span></div>'
-          + '<button onclick="_paTurnoEmpQuitar(\'' + id + '\',\'' + k + '\')" style="border:1px solid rgba(214,40,40,.35);background:rgba(214,40,40,.08);color:#B3261E;border-radius:8px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit">Quitar</button></div>';
-      });
-      h += '</div>';
+  }
+
+  // Turnos del mes
+  h += '<div style="font-size:15px;font-weight:800;margin:18px 4px 8px">Turnos del mes</div>';
+  if (!sabs.length) h += '<div style="' + card + ';color:' + C.mut + ';font-size:13.5px">Todavía no hay turnos asignados este mes.</div>';
+  sabs.forEach(function(k){
+    h += '<div style="' + card + '"><div style="font-size:13px;font-weight:800;color:' + C.blue + ';margin-bottom:4px">' + _paFmtF(k) + ' – ' + _paFmtF(_paSumDias(k, 1)) + '</div>';
+    (T[k].empIds || []).forEach(function(id, ix){
+      var nom = (T[k].nombres || [])[ix] || id;
+      var cs = comps.filter(function(c){ return c.empleadoId === id && c.turnoSabado === k; }).map(function(c){ return _paFmtF(c.fechaLibre); });
+      h += '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid ' + C.line + '">'
+        + '<div style="flex:1;min-width:0"><div style="font-size:14px;font-weight:700">' + _paEscT(nom) + '</div>'
+        + '<div style="font-size:12.5px;color:' + (cs.length ? C.green : '#B45309') + '">' + (cs.length ? 'Libre: ' + cs.join(', ') : 'Sin día libre') + '</div></div>'
+        + '<button onclick="_paTurnoEmpQuitar(\'' + id + '\',\'' + k + '\')" style="border:none;background:' + C.pl + ';color:#B3261E;border-radius:20px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;box-shadow:none">Quitar</button></div>';
     });
-    var sueltos = compsMes.filter(function(c){ return !c.turnoSabado; });
-    if (sueltos.length) {
-      h += '<div style="margin-top:14px;font-size:13px;font-weight:800">Otros días libres compensatorios del mes</div>'
-        + sueltos.sort(function(a, b){ return a.fechaLibre < b.fechaLibre ? -1 : 1; }).map(function(c){
-            return '<div style="font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--border)">' + _paFmtF(c.fechaLibre) + ' · <b>' + _paEscT(c.empleadoNombre || '') + '</b> <span style="color:var(--muted)">' + _paEscT(c.motivo || '') + '</span></div>';
-          }).join('');
+    h += '</div>';
+  });
+
+  // Días libres sin turno asignado (históricos): plegados
+  var sueltos = compsMes.filter(function(c){ return !c.turnoSabado; }).sort(function(a, b){ return a.fechaLibre < b.fechaLibre ? -1 : 1; });
+  if (sueltos.length) {
+    h += '<button onclick="paAdminTurnosVerLibres()" style="width:100%;' + card + ';border:none;display:flex;align-items:center;gap:10px;cursor:pointer;font-family:inherit;text-align:left">'
+      + '<span style="width:30px;height:30px;border-radius:15px;background:' + C.pl + ';display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800">' + (PA._calVerLibres ? '–' : '+') + '</span>'
+      + '<span style="flex:1"><span style="display:block;font-size:14px;font-weight:700">Otros días libres (' + sueltos.length + ')</span><span style="font-size:12px;color:' + C.mut + '">Asignados antes, sin turno ligado</span></span></button>';
+    if (PA._calVerLibres) {
+      h += '<div style="' + card + ';margin-top:-4px">' + sueltos.map(function(c, ix){
+        return '<div style="display:flex;gap:10px;padding:8px 0;' + (ix ? 'border-top:1px solid ' + C.line : '') + '"><span style="font-size:12.5px;font-weight:700;color:' + C.green + ';min-width:62px">' + _paFmtF(c.fechaLibre) + '</span><span style="font-size:13.5px">' + _paEscT(c.empleadoNombre || '') + '</span></div>';
+      }).join('') + '</div>';
     }
-    h += '<button onclick="paRecalcularTodasHEPend(this)" style="width:100%;margin-top:16px;padding:10px;background:transparent;border:1.5px solid #2563EB;color:#2563EB;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit">🔄 Recalcular HE pendientes con las reglas actuales</button>';
-    content.innerHTML = h + '</div>';
-  }).catch(function(e){ content.innerHTML = '<div style="padding:30px;color:#B3261E">Error: ' + _paEscT(e.message) + '</div>'; });
+  }
+  h += '<button onclick="paRecalcularTodasHEPend(this)" style="width:100%;margin-top:6px;padding:12px;background:transparent;border:1.5px solid ' + C.line + ';color:' + C.mut + ';border-radius:14px;font-weight:600;font-size:12.5px;cursor:pointer;font-family:inherit;box-shadow:none">Recalcular horas extra pendientes</button>';
+  content.innerHTML = h + '</div>';
 }
 
 function paRecalcularTodasHEPend(btn) {
@@ -12321,7 +12370,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-N';
+var PA_VERSION = 'v2026-11-29-O';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
