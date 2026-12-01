@@ -6993,9 +6993,11 @@ function paAccionPersonalTardanza(empId, empNombre, empCargo) {
 
   paToast('Calculando tardanzas de la quincena ' + periodoLabel + '...');
 
+  // Solo la quincena (antes: todo el historial del empleado)
   paDb.collection('paMarcaciones')
-    .where('empresa', '==', PA.empresa)
     .where('empleadoId', '==', empId)
+    .where('fecha', '>=', _q.desde)
+    .where('fecha', '<=', _q.hasta)
     .get()
     .then(function(snap) {
       var tardanzas = [];
@@ -8400,8 +8402,9 @@ function paGuardarMarcacionManual(btn) {
 
   // Aviso si ya existe una marcación del mismo tipo ese día
   btn.disabled = true;
+  // Solo ese día (antes: todo el historial del empleado)
   paDb.collection('paMarcaciones')
-    .where('empresa','==',PA.empresa).where('empleadoId','==',emp.id).get()
+    .where('empleadoId','==',emp.id).where('fecha','==',fecha).get()
     .then(function(snap) {
       var yaExiste = snap.docs.some(function(d){
         var r = d.data(); return r.fecha === fecha && r.tipo === tipo;
@@ -10027,10 +10030,17 @@ function _paRecalcularHEPendientes(empIds, callback) {
       if (!_fechas.length) { if (callback) callback(0); return; }
       var _fDesde = _fechas[0], _fHasta = _fechas[_fechas.length-1];
 
-      paDb.collection('paMarcaciones')
-        .where('fecha','>=',_fDesde)
-        .where('fecha','<=',_fHasta)
-        .get()
+      // Una consulta por empleado y solo su rango de fechas con HE pendiente
+      // (antes: TODAS las marcaciones de la empresa entre la HE pendiente más
+      // vieja y la más nueva — miles de lecturas si quedaba una pendiente vieja).
+      var _rangos = {};
+      docsRelevantes.forEach(function(x){ var e = x.data.empleadoId, f = x.data.fecha; if (!f) return;
+        var r = _rangos[e] || (_rangos[e] = { d: f, h: f }); if (f < r.d) r.d = f; if (f > r.h) r.h = f; });
+      Promise.all(Object.keys(_rangos).map(function(e){
+        return paDb.collection('paMarcaciones').where('empleadoId','==',e)
+          .where('fecha','>=',_rangos[e].d).where('fecha','<=',_rangos[e].h).get();
+      }))
+        .then(function(_snaps) { return { forEach: function(fn){ _snaps.forEach(function(sn){ sn.forEach(fn); }); } }; })
         .then(function(snapM) {
           var porEmpFecha = {}; // empId → fecha → {entrada:ts, salida:ts}
           snapM.forEach(function(d) {
@@ -12370,7 +12380,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-O';
+var PA_VERSION = 'v2026-12-01-A';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);

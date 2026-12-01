@@ -2104,9 +2104,10 @@ function paAfterAuth() {
   
   // Load today's markings
   var hoy = paHoy();
-  // Single WHERE para evitar índice compuesto; filtros empresa y fecha en cliente
+  // Solo las marcas de HOY (antes leía TODO el historial del empleado en cada login)
   paDb.collection('paMarcaciones')
     .where('empleadoId', '==', emp.id)
+    .where('fecha', '==', hoy)
     .get().then(function(snap) {
       PA.marcacionesHoy = [];
       snap.forEach(function(d){
@@ -2626,8 +2627,10 @@ function paAutoCompletarDiaAnterior(callback) {
   var emp = PA.empleado;
   if (!emp) { _cbOnce(); return; }
 
+  // Últimos 7 días bastan para cerrar un turno abierto (antes: todo el historial)
   paDb.collection('paMarcaciones')
     .where('empleadoId', '==', emp.id)
+    .where('fecha', '>=', _gzFechaHaceNDias(7))
     .get()
     .then(function(snap) {
       // Agrupar por fecha
@@ -2763,9 +2766,10 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
     // Normalizar ts antes de calcular HE (puede ser Firestore Timestamp)
     registrar(_paToMs(mEntrada.ts));
   } else {
-    // Single WHERE para evitar índice compuesto; filtrar cliente por empresa/fecha/tipo
+    // Solo las marcas de hoy (antes: todo el historial del empleado)
     paDb.collection('paMarcaciones')
       .where('empleadoId', '==', empId)
+      .where('fecha', '==', hoy)
       .get().then(function(snap) {
         var entradaDoc = null;
         snap.forEach(function(d) {
@@ -2809,6 +2813,11 @@ function _tardDescuentoHrs(minsTarde) {
 }
 
 // Rango de quincena actual
+// Fecha local (El Salvador) de hace N días — para acotar consultas por fecha
+function _gzFechaHaceNDias(n) {
+  var d = new Date(paHoy() + 'T12:00:00'); d.setDate(d.getDate() - n);
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
 function _quincenaActual() {
   var d = new Date();
   var y = d.getFullYear();
@@ -2864,6 +2873,8 @@ function paCargarTardanzasEmpActual(callback) {
   var q = _quincenaActual();
   paDb.collection('paMarcaciones')
     .where('empleadoId','==', PA.empleado.id)
+    .where('fecha','>=', q.desde)
+    .where('fecha','<=', q.hasta)
     .get()
     .then(function(snap) {
       var marcaciones = {};
@@ -4546,9 +4557,11 @@ function paCargarHistorialRango() {
   if (desde > hasta)    { rc.innerHTML = '<div style="color:var(--red)">La fecha inicial debe ser anterior a la final</div>'; return; }
   rc.innerHTML = '<div style="text-align:center;padding:20px;color:var(--muted)">Buscando...</div>';
 
-  // Single WHERE por empresa; filtrar fechas en cliente (evita índice compuesto)
+  // Solo el rango pedido (antes leía TODAS las marcaciones de la empresa: ~20 mil lecturas por búsqueda)
   paDb.collection('paMarcaciones')
     .where('empresa','==',PA.empresa)
+    .where('fecha','>=',desde)
+    .where('fecha','<=',hasta)
     .get().then(function(snap) {
       PA._marcacionesDetalle = PA._marcacionesDetalle || {};
 
@@ -6079,9 +6092,10 @@ function paGenerarReporte() {
 
   // Cargar horas extra Y marcaciones del período
   Promise.all([
-    paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).get(),
-    paDb.collection('paMarcaciones').where('empresa','==',PA.empresa).get(),
-    paDb.collection('paCanjes').where('empresa','==',PA.empresa).get()
+    // Solo el período del reporte (antes leía TODO: ~25 mil lecturas por reporte)
+    paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).where('estado','==','aprobado').where('fecha','>=',desde).where('fecha','<=',hasta).get(),
+    paDb.collection('paMarcaciones').where('empresa','==',PA.empresa).where('fecha','>=',desde).where('fecha','<=',hasta).get(),
+    paDb.collection('paCanjes').where('empresa','==',PA.empresa).where('estado','==','aprobado').get()
   ]).then(function(results) {
     var snapHE = results[0], snapM = results[1], snapCanjes = results[2];
     // Canjes aprobados por empleado en el período
@@ -6565,7 +6579,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-11-29-GZ-G';
+var PA_VERSION = 'v2026-12-01-GZ-A';
 
 (function paAutoUpdate() {
   // Sin polling por timer — el chequeo se dispara al presionar el nombre del empleado
