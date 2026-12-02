@@ -1114,7 +1114,8 @@ window.UsoMonitorEsAdmin=function(){ return !!document.getElementById('paAdminPa
           if(m && m[1]){
             var nombre = m[1];
             if(nombre.indexOf('Query.')===0 || nombre.indexOf('DocumentReference.')===0 ||
-               nombre.indexOf('CollectionReference.')===0 || nombre==='<anonymous>') continue;
+               nombre.indexOf('CollectionReference.')===0 || nombre==='<anonymous>' ||
+               /^(QP|DP|proto)\./.test(nombre) || nombre==='_paColCache' || nombre==='_pcCache' || nombre==='_gzPorGerentes') continue;
             return nombre;
           }
         }
@@ -12173,7 +12174,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-02-B';
+var PA_VERSION = 'v2026-12-02-C';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
