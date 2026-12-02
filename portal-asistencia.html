@@ -1053,7 +1053,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#141414!import
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
-<script src="uso-monitor.js?v=6"></script>
+<script src="uso-monitor.js?v=7"></script>
 <script>
 // ── Importar datos del teléfono traídos desde la dirección anterior (#mig=…) ──
 // (wvillanuevau.github.io → misfinanzas-latam.github.io, nov-2026). El vínculo del
@@ -1177,7 +1177,8 @@ window.UsoMonitorEsAdmin=function(){ return !!document.getElementById('paAdminPa
     var _origQGet = QP.get;
     QP.get = function(){
       var origen=_origenDesdeStack(), col=_colDeQuery(this);
-      return _origQGet.apply(this,arguments).then(function(snap){
+      window.__usoOrigen = origen; var _pq; try { _pq = _origQGet.apply(this,arguments); } finally { window.__usoOrigen = null; }
+      return _pq.then(function(snap){
         _registrar('GET', col, origen, snap.size); return snap;
       }).catch(function(err){ _registrar('GET-ERROR', col, origen, 0); throw err; });
     };
@@ -1185,7 +1186,8 @@ window.UsoMonitorEsAdmin=function(){ return !!document.getElementById('paAdminPa
     var _origDGet = DP.get;
     DP.get = function(){
       var origen=_origenDesdeStack(), col=_colDeDoc(this);
-      return _origDGet.apply(this,arguments).then(function(doc){
+      window.__usoOrigen = origen; var _pd; try { _pd = _origDGet.apply(this,arguments); } finally { window.__usoOrigen = null; }
+      return _pd.then(function(doc){
         _registrar('GET-DOC', col, origen, 1); return doc;
       }).catch(function(err){ _registrar('GET-DOC-ERROR', col, origen, 0); throw err; });
     };
@@ -1209,7 +1211,7 @@ window.UsoMonitorEsAdmin=function(){ return !!document.getElementById('paAdminPa
             envuelto=true;
           }
         }
-        return _origOn.apply(this,args);
+        window.__usoOrigen = origen; try { return _origOn.apply(this,args); } finally { window.__usoOrigen = null; }
       };
     });
 
@@ -1920,6 +1922,10 @@ function _paNormalizarNombreAdmin(n) {
 }
 function _paNombreAdminValido(n) {
   if (!n || n.length < 3 || !/[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}/.test(n)) return false;
+  // Un nombre no lleva números ni símbolos: evita que se escriba la contraseña
+  // en el campo del nombre (quedaba guardada en el historial de acciones).
+  if (/[0-9@!#$%&*?¿¡=+<>{}\[\]\\|\/]/.test(n)) return false;
+  if (PA.adminPin && String(n).trim() === String(PA.adminPin).trim()) return false;
   var b = n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, '');
   return ['admin', 'administrador', 'administracion', 'sinidentificar', 'noidentificado', 'anonimo', 'usuario', 'prueba', 'test', 'nombre', 'tunombre'].indexOf(b) < 0;
 }
@@ -12380,7 +12386,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-01-A';
+var PA_VERSION = 'v2026-12-02-A';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -12951,6 +12957,12 @@ window.addEventListener('DOMContentLoaded', function() {
     var ini = INICIO_CONTROL;
     if (ult) { var p = ult.split('-'), d = new Date(Date.UTC(+p[0], +p[1]-1, +p[2] + 1, 12)); ini = d.toISOString().slice(0, 10); }
     if (ini < INICIO_CONTROL) ini = INICIO_CONTROL;
+    // Tope: como máximo 16 días antes del período revisado. Sin quincenas cerradas,
+    // la revisión volvía hasta el 1-sep y leía ~10 mil marcaciones en cada
+    // reporte (1-dic: ~45 mil lecturas en una tarde). Cerrar las quincenas
+    // revisadas sigue siendo lo correcto.
+    var _b = (desde || paHoy()).split('-'), _tope = new Date(Date.UTC(+_b[0], +_b[1]-1, +_b[2] - 16, 12)).toISOString().slice(0, 10);
+    if (ini < _tope) ini = _tope;
     return (desde && desde < ini) ? desde : ini;
   }
 
@@ -12992,7 +13004,7 @@ window.addEventListener('DOMContentLoaded', function() {
       ini = _inicioRevision(desde);
       return Promise.all([
         paDb.collection('paHorasExtra').where('empresa','==',E).where('estado','==','pendiente').get(S),
-        _pcCache('mc', ini + '|' + hasta, 10*60000, function(){ return paDb.collection('paMarcaciones').where('empresa','==',E).where('fecha','>=',ini).where('fecha','<=',hasta).get(S); }),
+        _pcCache('mc', ini + '|' + hasta, 30*60000, function(){ return paDb.collection('paMarcaciones').where('empresa','==',E).where('fecha','>=',ini).where('fecha','<=',hasta).get(S); }),
         _pcCache('inc', E, 5*60000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',E).get(S); }),
         _pcCache('vac', E, 5*60000, function(){ return paDb.collection('paVacaciones').where('empresa','==',E).get(S); }),
         _pcCache('cj',  E, 5*60000, function(){ return paDb.collection('paCanjes').where('empresa','==',E).get(S); }),

@@ -31,7 +31,7 @@
   })();
   function usuarioActual() {
     try {
-      if (window.PA) { if (PA.adminNombre) return 'Admin: ' + PA.adminNombre; if (PA.empleado && PA.empleado.nombre) return 'Empleado: ' + PA.empleado.nombre; }
+      if (window.PA) { if (PA.adminNombre) return 'Admin: ' + (/[0-9@!#$%&*?=+]/.test(PA.adminNombre) ? '(nombre no válido)' : PA.adminNombre); if (PA.empleado && PA.empleado.nombre) return 'Empleado: ' + PA.empleado.nombre; }
       /* global S */ if (typeof S !== 'undefined' && S && S.currentUser) return S.currentUser.nombre || S.currentUser.email || 'usuario';
     } catch (e) {}
     return 'sin sesión';
@@ -54,6 +54,7 @@
 
   // Función de tu código que disparó la operación (primer marco fuera del SDK y de este archivo)
   function quienLlama() {
+    try { if (window.__usoOrigen) return String(window.__usoOrigen).replace(/^(Object|Promise|Window)\./, ''); } catch (e) {}
     try {
       var lim = Error.stackTraceLimit; Error.stackTraceLimit = 25;
       var st = (new Error()).stack || ''; Error.stackTraceLimit = lim;
@@ -62,7 +63,7 @@
         var l = lines[i];
         if (!l || l.indexOf('uso-monitor') >= 0 || l.indexOf('Error') === 0) continue;
         if (/firebasejs|gstatic|firebase-/.test(l)) continue;
-        if (/<computed>|\bat\s+DP\.|^\s*DP\./.test(l)) continue;   // envoltorios propios de la página
+        if (/<computed>|\bat\s+[DQ]P\.|^\s*[DQ]P\./.test(l)) continue;   // envoltorios propios de la página
         var m = l.match(/at\s+(?:async\s+)?([^\s(]+)\s+\(/) || l.match(/^\s*([^\s@(]+)@/);
         var ln = l.match(/:(\d+):\d+\)?\s*$/);
         var nombre = m ? m[1] : 'anon';
