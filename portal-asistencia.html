@@ -5040,6 +5040,9 @@ function paConfirmarMarca() {
       hora: (function(){ var h=_hmsDesdeMedianocheES(now); return String(h.horas).padStart(2,'0')+':'+String(h.minutos).padStart(2,'0'); })(),
       fotoRef: fotoRef || null,  // path en Storage — NUNCA base64 en Firestore
       ubicacion: PA.location || null,
+      // Precisión aceptada sin revisión: 100 m. Más que eso se guarda igual,
+      // pero queda marcada para que el administrador la revise en "Hoy".
+      gpsBajaPrecision: !!(PA.location && PA.location.acc != null && PA.location.acc > 100),
       // sinGPS solo se guarda si no hay GPS — obligatorio así que normalmente nunca llega aquí
       centroId: centroId,
       centroNombre: centro ? centro.nombre : '',
@@ -6216,7 +6219,10 @@ function _paAdminHoyRender(snap, snapInc, content, hoy, snapCanjes, snapHE, snap
         var hasFoto = !!r.foto;
         var hasLoc  = !!(r.ubicacion && r.ubicacion.lat);
         var hasSinGPS = r.sinGPS === true;
-          var badges  = (hasFoto ? '📸' : '') + (hasLoc ? '📍' : '') + (hasSinGPS && !hasLoc ? ' <span style="font-size:9px;color:#e8a020" title="Sin GPS">⚠️</span>' : '');
+          var _accM = (r.ubicacion && r.ubicacion.acc != null) ? Math.round(r.ubicacion.acc) : null;
+          var _gpsBaja = r.gpsBajaPrecision === true || (_accM != null && _accM > 100 && !(r.ubicacion && r.ubicacion.manual));
+          var badges  = (hasFoto ? '📸' : '') + (hasLoc ? '📍' : '') + (hasSinGPS && !hasLoc ? ' <span style="font-size:9px;color:#e8a020" title="Sin GPS">⚠️</span>' : '')
+            + (_gpsBaja ? ' <span style="font-size:10px;font-weight:700;color:#B45309;background:rgba(180,83,9,.12);border-radius:6px;padding:1px 5px" title="GPS impreciso: revisar dónde marcó">±' + (_accM != null ? (_accM >= 1000 ? (Math.round(_accM/100)/10) + ' km' : _accM + ' m') : '?') + '</span>' : '');
         html += '<button onclick="paVerMarcacion(\''+r._id+'\')" '
           +'style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 12px;cursor:pointer;text-align:left;color:var(--text);font-family:inherit">'
           +'<div style="font-size:11px;font-weight:700;color:var(--accent2)">'+(tiposLabel[r.tipo]||r.tipo)+'</div>'
@@ -12174,7 +12180,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-02-C';
+var PA_VERSION = 'v2026-12-02-D';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);

@@ -2713,6 +2713,10 @@ function paAutoCompletarDiaAnterior(callback) {
 
 function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
   if (typeof entradaTipo === 'function') { callback = entradaTipo; entradaTipo = 'entrada'; }
+  // A los gerentes no se les pagan horas extra (decisión WVillanuevaU, 2-dic-2026):
+  // este portal ya no las calcula ni las guarda.
+  if (typeof callback === 'function') callback(null);
+  return;
   // Dias auto-cerrados no generan horas extra
   if (salidaDocData.sinHorasExtra || salidaDocData.autoCerrado) {
     if (typeof callback === 'function') callback(null);
@@ -6591,7 +6595,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-02-GZ-A';
+var PA_VERSION = 'v2026-12-02-GZ-B';
 
 (function paAutoUpdate() {
   // Sin polling por timer — el chequeo se dispara al presionar el nombre del empleado
