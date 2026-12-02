@@ -2985,8 +2985,10 @@ function paMostrarWarningTardanzas(tard) {
   // Si 4+ tardanzas: guardar AP real en Firestore (solo si no existe ya para esta quincena)
   if (es4plus && PA.empleado && paDb) {
     var q = _quincenaActual();
+    // Solo las APs de tardanza de este gerente (antes: TODAS las APs de la empresa en cada entrada)
     paDb.collection('paAccionesPersonal')
-      .where('empresa','==', PA.empresa)
+      .where('empleadoId','==', PA.empleado.id)
+      .where('tipo','==','TARDANZAS')
       .get()
       .then(function(snap) {
         // Filtro cliente: empleado + tipo + quincena
@@ -4062,7 +4064,8 @@ function paAdminHoy(content) {
       }
 
       // Pending extra hours
-      paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).get()
+      // Solo las pendientes (antes: TODAS las horas extra de la empresa)
+      paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).where('estado','==','pendiente').get()
         .then(function(snapH) {
           var docsHEPend = [];
           snapH.forEach(function(d){
@@ -5095,9 +5098,7 @@ function paCargarAPs(tipo) {
   var hasta  = (document.getElementById('apHasta')||{}).value || paHoy();
   var filtroTipo = tipo || 'todos';
 
-  paDb.collection('paAccionesPersonal')
-    .where('empresa','==', PA.empresa)
-    .get()
+  _gzPorGerentes('paAccionesPersonal')
     .then(function(snap) {
       var docs = [];
       snap.forEach(function(d) {
@@ -5642,12 +5643,23 @@ function paDesvinculDispositivo(empId) {
     .catch(function(e){ paToast('Error: '+e.message, true); });
 }
 
+// Consulta solo los documentos de los gerentes de zona (empleadoId "in", en grupos de 30)
+// y devuelve un objeto con forEach/docs como un snapshot. Antes se leía la colección
+// completa de la empresa y se filtraba en el navegador.
+function _gzPorGerentes(col) {
+  var ids = (PA.empleados || []).map(function(e){ return e.id; }).filter(Boolean);
+  if (!ids.length) return Promise.resolve({ forEach: function(){}, docs: [], size: 0 });
+  var grupos = []; for (var i = 0; i < ids.length; i += 30) grupos.push(ids.slice(i, i + 30));
+  return Promise.all(grupos.map(function(g){ return paDb.collection(col).where('empleadoId','in', g).get(); }))
+    .then(function(sn){ var docs = []; sn.forEach(function(s){ s.forEach(function(d){ docs.push(d); }); });
+      return { docs: docs, size: docs.length, forEach: function(fn){ docs.forEach(fn); } }; });
+}
 function paAdminExtra(content) {
   if (!paDb) { content.innerHTML = '<div style="color:var(--red)">Sin conexión Firebase</div>'; return; }
 
   Promise.all([
-    paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).get(),
-    paDb.collection('paCanjes').where('empresa','==',PA.empresa).get(),
+    _gzPorGerentes('paHorasExtra'),
+    _gzPorGerentes('paCanjes'),
     paDb.collection('paPins').where('empresa','==',PA.empresa).get()
   ]).then(function(results) {
     var snapHE = results[0], snapCanjes = results[1], snapPins = results[2];
@@ -6579,7 +6591,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-01-GZ-A';
+var PA_VERSION = 'v2026-12-02-GZ-A';
 
 (function paAutoUpdate() {
   // Sin polling por timer — el chequeo se dispara al presionar el nombre del empleado
