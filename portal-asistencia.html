@@ -8842,11 +8842,41 @@ function _paCargarAusenciasPeriodo(cb) {
   // (un solo campo -> Firestore lo indexa automaticamente) y filtrar la
   // empresa en cliente. Se pasa de leer todo el historial a leer solo la
   // quincena en curso.
+  // Memoria local de ENTRADAS por día (solo empleadoId/fecha/ts): los días ya
+  // pasados de la quincena se leen una vez cada 6 h por teléfono; hoy y ayer
+  // siempre se vuelven a leer. Antes cada apertura (cada 10 min) leía la
+  // quincena completa (~1,000 marcaciones; 3-dic: 4 mil lecturas en 1 hora).
+  var _LSK = 'pa_aus_entradas_' + PA.empresa, _memo = null, _hoyA = paHoy();
+  try { _memo = JSON.parse(localStorage.getItem(_LSK) || 'null'); } catch(e) {}
+  if (!_memo || _memo.q !== _cacheKey || !_memo.ts || (Date.now() - _memo.ts) > 6*3600000) _memo = { q: _cacheKey, ts: Date.now(), dias: {} };
+  var _ayerA = (function(){ var d = new Date(_hoyA + 'T12:00:00'); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); })();
+  var _desdeLeer = _q.desde;
+  for (var _c = new Date(_q.desde + 'T12:00:00'); ; _c.setDate(_c.getDate() + 1)) {
+    var _fc = _c.getFullYear() + '-' + String(_c.getMonth()+1).padStart(2,'0') + '-' + String(_c.getDate()).padStart(2,'0');
+    if (_fc >= _ayerA || _fc > _q.hasta || !_memo.dias[_fc]) { _desdeLeer = _fc; break; }
+  }
   paDb.collection('paMarcaciones')
-    .where('fecha', '>=', _q.desde)
+    .where('fecha', '>=', _desdeLeer)
     .where('fecha', '<=', _q.hasta)
     .get()
-    .then(function(snap) {
+    .then(function(snapSrv) {
+      // Unir lo guardado (días anteriores) con lo leído del servidor
+      var _docs = [];
+      Object.keys(_memo.dias).forEach(function(f){ if (f < _desdeLeer) (_memo.dias[f] || []).forEach(function(x){ _docs.push({ empresa: PA.empresa, empleadoId: x.e, fecha: f, tipo: 'entrada', ts: x.ts }); }); });
+      var _nuevos = {};
+      snapSrv.forEach(function(d){ var r = d.data(); _docs.push(r);
+        if (r.empresa === PA.empresa && r.tipo === 'entrada' && r.fecha < _ayerA) {
+          var tsN = (r.ts && r.ts.toMillis) ? r.ts.toMillis() : (r.ts && r.ts.seconds) ? r.ts.seconds * 1000 : Number(r.ts) || 0;
+          (_nuevos[r.fecha] = _nuevos[r.fecha] || []).push({ e: r.empleadoId, ts: tsN });
+        } });
+      // Guardar los días completos ya pasados (aunque no tengan entradas)
+      for (var _c2 = new Date(_desdeLeer + 'T12:00:00'); ; _c2.setDate(_c2.getDate() + 1)) {
+        var _f2 = _c2.getFullYear() + '-' + String(_c2.getMonth()+1).padStart(2,'0') + '-' + String(_c2.getDate()).padStart(2,'0');
+        if (_f2 >= _ayerA || _f2 > _q.hasta) break;
+        _memo.dias[_f2] = _nuevos[_f2] || [];
+      }
+      try { localStorage.setItem(_LSK, JSON.stringify(_memo)); } catch(e) {}
+      var snap = { forEach: function(fn){ _docs.forEach(function(r){ fn({ data: function(){ return r; } }); }); } };
       // Permisos especiales de entrada tardía aprobados — un solo fetch
       // para toda la empresa, en vez de uno por empleado.
       return paDb.collection('paIncapacidades').where('empresa','==',PA.empresa).get()
@@ -8901,8 +8931,7 @@ function _paCargarAusenciasPeriodo(cb) {
         try {
           var ausencias = 0;
           diasLaborables.forEach(function(dia) {
-            var _hor = _horarioDeEmp(emp, dia.diaSem);
-            if (!_hor || !_hor.horaEntrada || _hor.trabaja === false) return; // no laborable para él
+            if (!_paDiaLaborable(emp, dia.fecha)) return; // no le tocaba (domingo sin turno, etc.)
             if (!(marcoEntrada[emp.id] && marcoEntrada[emp.id][dia.fecha])) ausencias++;
           });
           if (ausencias > 0) ausPeriodo[emp.id] = ausencias;
@@ -12183,7 +12212,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-02-E';
+var PA_VERSION = 'v2026-12-03-A';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -12779,7 +12808,7 @@ window.addEventListener('DOMContentLoaded', function() {
     return p;
   }
   function _pcInvalidar(ref){
-    try { var col = String((ref && ref.path) || '').split('/')[0]; if (_PC_COLS[col]) delete _PC_CACHE[_PC_COLS[col]]; if (PA._colCache) delete PA._colCache[col]; } catch(e) {}
+    try { var col = String((ref && ref.path) || '').split('/')[0]; if (_PC_COLS[col]) delete _PC_CACHE[_PC_COLS[col]]; if (PA._colCache) delete PA._colCache[col]; if (col === 'paMarcaciones') { try { localStorage.removeItem('pa_aus_entradas_' + PA.empresa); } catch(e2) {} } } catch(e) {}
   }
   (function(){
     var F = firebase.firestore;
