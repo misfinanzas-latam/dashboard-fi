@@ -5560,10 +5560,12 @@ function paLoadHistorial() {
   var tab = PA.histTab;
   var col = { marc: 'paMarcaciones', extra: 'paHorasExtra', canje: 'paCanjes', vac: 'paVacaciones', inc: 'paIncapacidades' }[tab];
   
-  paDb.collection(col)
-    .where('empresa', '==', PA.empresa)
-    .where('empleadoId', '==', PA.empleado.id)
-    .get().then(function(snap) {
+  // Marcaciones: solo los últimos 45 días (la vista muestra 30 fechas). Antes leía todo el historial.
+  var _qh = paDb.collection(col).where('empleadoId', '==', PA.empleado.id);
+  if (tab === 'marc') { var _dh = new Date(paHoy() + 'T12:00:00'); _dh.setDate(_dh.getDate() - 45);
+    _qh = _qh.where('fecha', '>=', _dh.getFullYear() + '-' + String(_dh.getMonth()+1).padStart(2,'0') + '-' + String(_dh.getDate()).padStart(2,'0')); }
+  else _qh = paDb.collection(col).where('empresa', '==', PA.empresa).where('empleadoId', '==', PA.empleado.id);
+  _qh.get().then(function(snap) {
       var docs = [];
       snap.forEach(function(d){
         var r=Object.assign({id:d.id}, d.data());
@@ -10312,7 +10314,8 @@ function _paCargarPanelEmp(empId) {
     paDb.collection("paHorasExtra").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
     paDb.collection("paCanjes").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
     paDb.collection("paIncapacidades").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
-    paDb.collection("paMarcaciones").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
+    // Solo los últimos 45 días (antes: TODO el historial; el panel muestra las 10 más recientes)
+    paDb.collection("paMarcaciones").where("empleadoId","==",empId).where("fecha",">=",(function(){ var d=new Date(paHoy()+'T12:00:00'); d.setDate(d.getDate()-45); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })()).get(),
     paDb.collection("paVacaciones").where("empresa","==",empresa).where("empleadoId","==",empId).get()
   ]).then(function(res) {
     _resuelto = true; clearTimeout(_timeoutId);
@@ -10682,7 +10685,7 @@ function _paCargarPanelEmp(empId) {
       var seenI={};
       fechasI=fechasI.filter(function(f){ if(seenI[f]) return false; seenI[f]=true; return true; });
       fechasI.forEach(function(f){ html+=_paRenderDiaTable(f,byFI[f],empId,(emp&&emp.nombre)||""); });
-      html += "<div style=\"font-size:10px;color:var(--muted);text-align:center;padding:4px\">Últimas "+marcsRecent.length+" · Total histórico: "+marcs.length+" · Usa buscar para filtrar por fecha</div>";
+      html += "<div style=\"font-size:10px;color:var(--muted);text-align:center;padding:4px\">Últimas "+marcsRecent.length+" · Últimos 45 días: "+marcs.length+" · Usa buscar para filtrar por fecha</div>";
     } else {
       html += "<div style=\"text-align:center;padding:20px;color:var(--muted);font-size:12px\">Sin marcaciones</div>";
     }
@@ -12180,7 +12183,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-02-D';
+var PA_VERSION = 'v2026-12-02-E';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
