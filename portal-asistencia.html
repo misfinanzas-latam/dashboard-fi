@@ -11094,8 +11094,8 @@ function paGenerarReporte() {
   Promise.all([
     paDb.collection('paHorasExtra').where('empresa','==',PA.empresa)
       .where('fecha','>=',desde).where('fecha','<=',hasta).get(),
-    paDb.collection('paMarcaciones').where('empresa','==',PA.empresa)
-      .where('fecha','>=',desde).where('fecha','<=',hasta).get(),
+    (typeof window._pcMarcRango === 'function' ? window._pcMarcRango(PA.empresa, desde, hasta)
+      : paDb.collection('paMarcaciones').where('empresa','==',PA.empresa).where('fecha','>=',desde).where('fecha','<=',hasta).get()),
     paDb.collection('paCanjes').where('empresa','==',PA.empresa).get()
   ]).then(function(results) {
     var snapHE = results[0], snapM = results[1], snapCanjes = results[2];
@@ -12212,7 +12212,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-03-A';
+var PA_VERSION = 'v2026-12-03-B';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -12787,7 +12787,7 @@ window.addEventListener('DOMContentLoaded', function() {
     // la revisión volvía hasta el 1-sep y leía ~10 mil marcaciones en cada
     // reporte (1-dic: ~45 mil lecturas en una tarde). Cerrar las quincenas
     // revisadas sigue siendo lo correcto.
-    var _b = (desde || paHoy()).split('-'), _tope = new Date(Date.UTC(+_b[0], +_b[1]-1, +_b[2] - 16, 12)).toISOString().slice(0, 10);
+    var _b = (desde || paHoy()).split('-'), _tope = new Date(Date.UTC(+_b[0], +_b[1]-1, +_b[2], 12)).toISOString().slice(0, 10);
     if (ini < _tope) ini = _tope;
     return (desde && desde < ini) ? desde : ini;
   }
@@ -12799,6 +12799,38 @@ window.addEventListener('DOMContentLoaded', function() {
   // (marcaciones 10 min; el resto 5 min) y se descarta sola en cuanto ESTA página escribe en ella
   // (p. ej. al aprobar una incapacidad se vuelve a leer solo paIncapacidades).
   var _PC_CACHE = {};
+  // ── Marcaciones por día en memoria (revisión previa y reporte) ─────────
+  // Días anteriores a ayer: 60 min; ayer y hoy: 3 min. Solo se lee del
+  // servidor desde el primer día que falte. Una corrección borra solo el día
+  // de esa marcación. Antes cada revisión/reporte releía todo el rango
+  // (3-dic: ~8 mil lecturas en una hora por 5 revisiones).
+  var _MC_DIA = {};
+  function _ymdMas(f, n){ var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  function _pcMarcRango(E, ini, hasta, S){
+    var ayerX = _ymdMas(paHoy(), -1), dias = [];
+    for (var f = ini; f <= hasta; f = _ymdMas(f, 1)) dias.push(f);
+    var fresco = function(f){ var c = _MC_DIA[f]; return !!c && c.e === E && (Date.now() - c.ts) < (f >= ayerX ? 3*60000 : 60*60000); };
+    var primero = null; for (var i = 0; i < dias.length; i++) if (!fresco(dias[i])) { primero = dias[i]; break; }
+    var p = primero
+      ? paDb.collection('paMarcaciones').where('empresa','==',E).where('fecha','>=',primero).where('fecha','<=',hasta).get(S || {}).then(function(sn){
+          var by = {}; sn.forEach(function(d){ var x = d.data(); (by[x.fecha] = by[x.fecha] || []).push(d); });
+          dias.forEach(function(f){ if (f >= primero) _MC_DIA[f] = { e: E, ts: Date.now(), docs: by[f] || [] }; });
+        })
+      : Promise.resolve();
+    return p.then(function(){
+      var all = []; dias.forEach(function(f){ ((_MC_DIA[f] || {}).docs || []).forEach(function(d){ all.push(d); }); });
+      return { docs: all, size: all.length, forEach: function(fn){ all.forEach(fn); } };
+    });
+  }
+  window._pcMarcRango = _pcMarcRango;
+  function _mcInvalidar(ref, data){
+    try {
+      if (data && data.fecha) { delete _MC_DIA[data.fecha]; return; }
+      var id = ref && ref.id, hallado = false;
+      if (id) Object.keys(_MC_DIA).forEach(function(f){ if ((_MC_DIA[f].docs || []).some(function(d){ return d.id === id; })) { delete _MC_DIA[f]; hallado = true; } });
+      if (!hallado) { var h = paHoy(); delete _MC_DIA[h]; delete _MC_DIA[_ymdMas(h, -1)]; }
+    } catch(e) { _MC_DIA = {}; }
+  }
   var _PC_COLS = { paMarcaciones:'mc', paIncapacidades:'inc', paVacaciones:'vac', paCanjes:'cj', paAccionesPersonal:'ap' };
   function _pcCache(nombre, key, ttl, fn){
     var c = _PC_CACHE[nombre];
@@ -12807,15 +12839,15 @@ window.addEventListener('DOMContentLoaded', function() {
     p.catch(function(){ if (_PC_CACHE[nombre] && _PC_CACHE[nombre].p === p) delete _PC_CACHE[nombre]; });
     return p;
   }
-  function _pcInvalidar(ref){
-    try { var col = String((ref && ref.path) || '').split('/')[0]; if (_PC_COLS[col]) delete _PC_CACHE[_PC_COLS[col]]; if (PA._colCache) delete PA._colCache[col]; if (col === 'paMarcaciones') { try { localStorage.removeItem('pa_aus_entradas_' + PA.empresa); } catch(e2) {} } } catch(e) {}
+  function _pcInvalidar(ref, data){
+    try { var col = String((ref && ref.path) || '').split('/')[0]; if (col === 'paMarcaciones') _mcInvalidar(ref, data); if (_PC_COLS[col]) delete _PC_CACHE[_PC_COLS[col]]; if (PA._colCache) delete PA._colCache[col]; if (col === 'paMarcaciones') { try { localStorage.removeItem('pa_aus_entradas_' + PA.empresa); } catch(e2) {} } } catch(e) {}
   }
   (function(){
     var F = firebase.firestore;
     function env(clase, m, usaArg){
       try {
         var o = clase.prototype[m]; if (typeof o !== 'function') return;
-        clase.prototype[m] = function(a){ _pcInvalidar(usaArg ? a : this); return o.apply(this, arguments); };
+        clase.prototype[m] = function(a, b){ _pcInvalidar(usaArg ? a : this, usaArg ? b : a); return o.apply(this, arguments); };
       } catch(e) {}
     }
     ['set','update','delete'].forEach(function(m){ env(F.DocumentReference, m, false); env(F.WriteBatch, m, true); env(F.Transaction, m, true); });
@@ -12830,7 +12862,7 @@ window.addEventListener('DOMContentLoaded', function() {
       ini = _inicioRevision(desde);
       return Promise.all([
         paDb.collection('paHorasExtra').where('empresa','==',E).where('estado','==','pendiente').get(S),
-        _pcCache('mc', ini + '|' + hasta, 30*60000, function(){ return paDb.collection('paMarcaciones').where('empresa','==',E).where('fecha','>=',ini).where('fecha','<=',hasta).get(S); }),
+        _pcMarcRango(E, ini, hasta, S),
         _pcCache('inc', E, 5*60000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',E).get(S); }),
         _pcCache('vac', E, 5*60000, function(){ return paDb.collection('paVacaciones').where('empresa','==',E).get(S); }),
         _pcCache('cj',  E, 5*60000, function(){ return paDb.collection('paCanjes').where('empresa','==',E).get(S); }),
