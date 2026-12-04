@@ -2233,6 +2233,7 @@ function _paMemoInvalidar(ref) {
   try {
     var col = String((ref && ref.path) || '').split('/')[0]; if (!col) return;
     Object.keys(_PA_MEMO).forEach(function(k){ if (k.split('|')[0] === col) delete _PA_MEMO[k]; });
+    if (col === 'paCanjes' && typeof PA !== 'undefined') PA._compCache = null;
   } catch(e) {}
 }
 (function(){
@@ -5835,15 +5836,15 @@ function _paCargarPendientesGlobal(callback) {
   // el círculo, aunque sí tuviera algo pendiente.
   var _vacio = { forEach: function(){}, size: 0 };
   Promise.all([
-    paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get().catch(function(e){ console.warn('[Pendientes/HE]', e.message); return _vacio; }),
+    _paMemo('paHorasExtra', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/HE]', e.message); return _vacio; }),
     // Antes sin filtro de estado — traia TODOS los canjes de la empresa
     // desde el primer dia (era la unica de estas 5 consultas sin acotar,
     // las otras 4 ya filtran por estado=='pendiente'). Los dos valores
     // que el render realmente cuenta son estos.
-    paDb.collection('paCanjes').where('empresa','==',PA.empresa).where('estado','in',['pendiente_aprobacion','pendiente_compensatorio']).get().catch(function(e){ console.warn('[Pendientes/Canjes]', e.message); return _vacio; }),
-    paDb.collection('paIncapacidades').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get().catch(function(e){ console.warn('[Pendientes/Incap]', e.message); return _vacio; }),
-    paDb.collection('paNotificaciones').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get().catch(function(e){ console.warn('[Pendientes/Notif]', e.message); return _vacio; }),
-    paDb.collection('paVacaciones').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get().catch(function(e){ console.warn('[Pendientes/Vac]', e.message); return _vacio; })
+    _paMemo('paCanjes', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paCanjes').where('empresa','==',PA.empresa).where('estado','in',['pendiente_aprobacion','pendiente_compensatorio']).get(); }).catch(function(e){ console.warn('[Pendientes/Canjes]', e.message); return _vacio; }),
+    _paMemo('paIncapacidades', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Incap]', e.message); return _vacio; }),
+    _paMemo('paNotificaciones', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paNotificaciones').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Notif]', e.message); return _vacio; }),
+    _paMemo('paVacaciones', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paVacaciones').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Vac]', e.message); return _vacio; })
   ]).then(function(res) {
     var pendPorEmp = {};
     var addPend = function(empId) { if (!empId) return; pendPorEmp[empId] = (pendPorEmp[empId]||0) + 1; };
@@ -6281,17 +6282,15 @@ function paAdminHoy(content) {
         content.innerHTML = '<div style="color:var(--red);padding:20px">Error: '+err.message+'</div>'; }
     );
 
-  var _u2 = paDb.collection('paIncapacidades')
-    .where('empresa', '==', PA.empresa)
-    .limit(500)
-    .onSnapshot(
-      function(snapInc) { _latestInc = snapInc; _tryRender(); },
-      function(err) {
-        console.warn('[Hoy/inc]', err.message);
-        if (!_latestInc) _latestInc = { forEach: function(){}, docs: [], size: 0 };
-        _tryRender();
-      }
-    );
+  // Incapacidades: memoria compartida de 3 min (antes escucha en vivo: ~80 lecturas cada vez que se abría "Hoy")
+  var _u2 = function(){};
+  _paColCache('paIncapacidades', 3*60000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',PA.empresa).get(); })
+    .then(function(snapInc) { _latestInc = snapInc; _tryRender(); })
+    .catch(function(err) {
+      console.warn('[Hoy/inc]', err && err.message);
+      if (!_latestInc) _latestInc = { forEach: function(){}, docs: [], size: 0 };
+      _tryRender();
+    });
 
   // Solo canjes con fechaLibre = hoy — es lo único que el render usa
   // (ver _paAdminHoyRender: 'r.fechaLibre === hoy'). Antes traía TODOS
@@ -9240,7 +9239,7 @@ function _paNomCorto(n) { var p = String(n || '').trim().split(/\s+/); return p.
 function _paEscT(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var _PA_COMP_FUERA = { rechazado:1, rechazada:1, anulado:1, anulada:1, cancelado:1, cancelada:1 };
 function _paCompsCargar(forzar) {
-  if (!forzar && PA._compCache && Date.now() - PA._compCache.t < 120000) return Promise.resolve(PA._compCache.l);
+  if (!forzar && PA._compCache && Date.now() - PA._compCache.t < 600000) return Promise.resolve(PA._compCache.l);
   return paDb.collection('paCanjes').where('empresa','==',PA.empresa).where('esCompensatorio','==',true).get().then(function(snap){
     var l = [];
     snap.forEach(function(d){ var x = d.data(); x._id = d.id; if (!_PA_COMP_FUERA[x.estado] && x.fechaLibre) l.push(x); });
@@ -10337,12 +10336,14 @@ function _paCargarPanelEmp(empId) {
     }
   }, 12000);
   Promise.all([
-    paDb.collection("paHorasExtra").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
-    paDb.collection("paCanjes").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
-    paDb.collection("paIncapacidades").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
+    // Memoria de 3 min por empleado: volver a abrir el mismo panel no relee todo.
+    // Cualquier cambio hecho desde este equipo en esas colecciones borra la memoria (_paMemoInvalidar).
+    _paMemo("paHorasExtra", "emp|"+empId, 180000, function(){ return paDb.collection("paHorasExtra").where("empresa","==",empresa).where("empleadoId","==",empId).get(); }),
+    _paMemo("paCanjes", "emp|"+empId, 180000, function(){ return paDb.collection("paCanjes").where("empresa","==",empresa).where("empleadoId","==",empId).get(); }),
+    _paMemo("paIncapacidades", "emp|"+empId, 180000, function(){ return paDb.collection("paIncapacidades").where("empresa","==",empresa).where("empleadoId","==",empId).get(); }),
     // Solo los últimos 10 días: el panel muestra únicamente las 10 marcaciones más recientes (antes 45 días ≈ 200 lecturas por panel)
     _paMarcEmp(empId, (function(){ var d=new Date(paHoy()+'T12:00:00'); d.setDate(d.getDate()-10); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })()),
-    paDb.collection("paVacaciones").where("empresa","==",empresa).where("empleadoId","==",empId).get()
+    _paMemo("paVacaciones", "emp|"+empId, 180000, function(){ return paDb.collection("paVacaciones").where("empresa","==",empresa).where("empleadoId","==",empId).get(); })
   ]).then(function(res) {
     _resuelto = true; clearTimeout(_timeoutId);
     var heAll  = []; res[0].forEach(function(d){ heAll.push(Object.assign({id:d.id},d.data())); });
@@ -12209,7 +12210,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-03-D';
+var PA_VERSION = 'v2026-12-04-A';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
