@@ -10342,7 +10342,7 @@ function _paCargarPanelEmp(empId) {
     _paMemo("paCanjes", "emp|"+empId, 180000, function(){ return paDb.collection("paCanjes").where("empresa","==",empresa).where("empleadoId","==",empId).get(); }),
     _paMemo("paIncapacidades", "emp|"+empId, 180000, function(){ return paDb.collection("paIncapacidades").where("empresa","==",empresa).where("empleadoId","==",empId).get(); }),
     // Solo los últimos 10 días: el panel muestra únicamente las 10 marcaciones más recientes (antes 45 días ≈ 200 lecturas por panel)
-    _paMarcEmp(empId, (function(){ var d=new Date(paHoy()+'T12:00:00'); d.setDate(d.getDate()-10); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })()),
+    _paMemo('paMarcaciones', 'emp|'+empId, 180000, function(){ return _paMarcEmp(empId, (function(){ var d=new Date(paHoy()+'T12:00:00'); d.setDate(d.getDate()-10); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })()); }),
     _paMemo("paVacaciones", "emp|"+empId, 180000, function(){ return paDb.collection("paVacaciones").where("empresa","==",empresa).where("empleadoId","==",empId).get(); })
   ]).then(function(res) {
     _resuelto = true; clearTimeout(_timeoutId);
@@ -12210,7 +12210,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-A';
+var PA_VERSION = 'v2026-12-04-B';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
