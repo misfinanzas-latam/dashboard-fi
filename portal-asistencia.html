@@ -2229,9 +2229,43 @@ function _paMemo(col, key, ttl, fn) {
   p.catch(function(){ if (_PA_MEMO[k] && _PA_MEMO[k].p === p) delete _PA_MEMO[k]; });
   return p;
 }
-function _paMemoInvalidar(ref) {
+// (C-16) Sello de cambios: paConfig/sellos_<empresa> guarda cuándo cambió por última vez
+// la lista de empleados/PIN. Al abrir el portal se lee ese único registro; si no cambió,
+// la lista sale de la copia que Firebase ya guarda en el teléfono (0 lecturas).
+var _PA_PINS_IGNORAR = { lastSeen:1, lastVersion:1, empleadoId:1, empresa:1, avisosPA:1 };
+var _PA_SELLO_PEND = {};
+function _paSelloMarcar(col) {
+  if (_PA_SELLO_PEND[col] || typeof PA === 'undefined' || !PA.empresa || !paDb) return;
+  _PA_SELLO_PEND[col] = setTimeout(function(){
+    delete _PA_SELLO_PEND[col];
+    var u = {}; u[col] = Date.now();
+    paDb.collection('paConfig').doc('sellos_' + PA.empresa).set(u, { merge: true }).catch(function(){});
+  }, 400);
+}
+function _paPinsCargar() {
+  var E = PA.empresa, K = 'pa_pins_sello_' + E;
+  var qry = paDb.collection('paPins').where('empresa','==',E).limit(300);
+  function _servidor(sello) {
+    return qry.get().then(function(snap){
+      try { if (sello && !(snap.metadata && snap.metadata.fromCache)) localStorage.setItem(K, JSON.stringify({ s: sello, n: snap.size })); } catch(e) {}
+      return snap;
+    });
+  }
+  return paDb.collection('paConfig').doc('sellos_' + E).get().then(function(d){
+    var sello = d.exists ? (d.data() || {}).paPins : null;
+    if (!sello) { sello = Date.now(); d.ref.set({ paPins: sello }, { merge: true }).catch(function(){}); return _servidor(sello); }
+    var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
+    if (!loc || loc.s !== sello) return _servidor(sello);
+    return qry.get({ source: 'cache' }).then(function(snap){
+      if (!snap.size || snap.size !== loc.n) return _servidor(sello);
+      return snap;
+    }).catch(function(){ return _servidor(sello); });
+  }).catch(function(){ return qry.get(); });
+}
+function _paMemoInvalidar(ref, data) {
   try {
     var col = String((ref && ref.path) || '').split('/')[0]; if (!col) return;
+    if (col === 'paPins' && (!data || typeof data !== 'object' || Object.keys(data).some(function(k){ return !_PA_PINS_IGNORAR[k]; }))) _paSelloMarcar('paPins');
     Object.keys(_PA_MEMO).forEach(function(k){ if (k.split('|')[0] === col) delete _PA_MEMO[k]; });
     if (col === 'paCanjes' && typeof PA !== 'undefined') PA._compCache = null;
   } catch(e) {}
@@ -2241,7 +2275,7 @@ function _paMemoInvalidar(ref) {
     var F = firebase.firestore;
     function env(clase, m, usaArg){
       var o = clase && clase.prototype && clase.prototype[m]; if (typeof o !== 'function') return;
-      clase.prototype[m] = function(a){ _paMemoInvalidar(usaArg ? a : this); return o.apply(this, arguments); };
+      clase.prototype[m] = function(a, b){ _paMemoInvalidar(usaArg ? a : this, usaArg ? b : a); return o.apply(this, arguments); };
     }
     ['set','update','delete'].forEach(function(m){ env(F.DocumentReference, m, false); env(F.WriteBatch, m, true); env(F.Transaction, m, true); });
     env(F.CollectionReference, 'add', false);
@@ -2272,7 +2306,7 @@ function paLoadEmpleados(callback) {
     // (antes, paConfig podía llegar después del callback causando horarios null)
     Promise.all([
       _paMemo('paConfig', PA.empresa, 120000, function(){ return paDb.collection('paConfig').doc(PA.empresa).get(); }),
-      _paMemo('paPins', PA.empresa, 120000, function(){ return paDb.collection('paPins').where('empresa','==',PA.empresa).limit(300).get(); })
+      _paMemo('paPins', PA.empresa, 120000, _paPinsCargar)
     ]).then(function(results) {
       var cfgDoc  = results[0];
       var snapPins = results[1];
@@ -5836,15 +5870,15 @@ function _paCargarPendientesGlobal(callback) {
   // el círculo, aunque sí tuviera algo pendiente.
   var _vacio = { forEach: function(){}, size: 0 };
   Promise.all([
-    _paMemo('paHorasExtra', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/HE]', e.message); return _vacio; }),
+    _paMemo('paHorasExtra', 'pend|'+PA.empresa, 120000, function(){ return paDb.collection('paHorasExtra').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/HE]', e.message); return _vacio; }),
     // Antes sin filtro de estado — traia TODOS los canjes de la empresa
     // desde el primer dia (era la unica de estas 5 consultas sin acotar,
     // las otras 4 ya filtran por estado=='pendiente'). Los dos valores
     // que el render realmente cuenta son estos.
-    _paMemo('paCanjes', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paCanjes').where('empresa','==',PA.empresa).where('estado','in',['pendiente_aprobacion','pendiente_compensatorio']).get(); }).catch(function(e){ console.warn('[Pendientes/Canjes]', e.message); return _vacio; }),
-    _paMemo('paIncapacidades', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Incap]', e.message); return _vacio; }),
-    _paMemo('paNotificaciones', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paNotificaciones').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Notif]', e.message); return _vacio; }),
-    _paMemo('paVacaciones', 'pend|'+PA.empresa, 60000, function(){ return paDb.collection('paVacaciones').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Vac]', e.message); return _vacio; })
+    _paMemo('paCanjes', 'pend|'+PA.empresa, 120000, function(){ return paDb.collection('paCanjes').where('empresa','==',PA.empresa).where('estado','in',['pendiente_aprobacion','pendiente_compensatorio']).get(); }).catch(function(e){ console.warn('[Pendientes/Canjes]', e.message); return _vacio; }),
+    _paMemo('paIncapacidades', 'pend|'+PA.empresa, 120000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Incap]', e.message); return _vacio; }),
+    _paMemo('paNotificaciones', 'pend|'+PA.empresa, 120000, function(){ return paDb.collection('paNotificaciones').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Notif]', e.message); return _vacio; }),
+    _paMemo('paVacaciones', 'pend|'+PA.empresa, 120000, function(){ return paDb.collection('paVacaciones').where('empresa','==',PA.empresa).where('estado','==','pendiente').limit(500).get(); }).catch(function(e){ console.warn('[Pendientes/Vac]', e.message); return _vacio; })
   ]).then(function(res) {
     var pendPorEmp = {};
     var addPend = function(empId) { if (!empId) return; pendPorEmp[empId] = (pendPorEmp[empId]||0) + 1; };
@@ -6003,7 +6037,8 @@ function paAdminTab(tab) {
 
   try {
     if (tab === 'hoy')     paAdminHoy(content);
-    else                  _paUnsubscribeHoy(); // cancelar listeners si salimos de Hoy
+    // (C-16) Las escuchas de "Hoy" se mantienen vivas al cambiar de pestaña: al volver
+    // se pinta con lo que ya llegó y solo se pagan las marcaciones nuevas. Se cancelan al cerrar sesión.
     if (tab === 'emps')    paAdminEmps(content);
     if (tab === 'reporte') paAdminReporte(content);
     if (tab === 'acciones') paAdminAcciones(content);
@@ -6248,6 +6283,7 @@ function _paUnsubscribeHoy() {
     PA._hoyUnsubs.forEach(function(u) { try { u(); } catch(e) {} });
     PA._hoyUnsubs = null;
   }
+  PA._hoyLive = null;
 }
 
 function paAdminHoy(content) {
@@ -6257,7 +6293,15 @@ function paAdminHoy(content) {
   }
   var hoy = paHoy();
   content.innerHTML = '<div class="spinner"></div>';
+  // (C-16) Si ya hay escuchas vivas de hoy, solo volver a pintar (sin releer nada)
+  if (PA._hoyLive && PA._hoyLive.fecha === hoy && PA._hoyUnsubs) {
+    PA._hoyLive.content = content;
+    PA._hoyLive.render();
+    _paCargarAusenciasPeriodo(PA._hoyLive.render);
+    return;
+  }
   _paUnsubscribeHoy();
+  var _live = PA._hoyLive = { fecha: hoy, content: content };
 
   var _latestMarc = null, _latestInc = null, _latestCanjes = null, _latestHE = null, _latestVac = null, _latestFaltas = null, _pending = false;
 
@@ -6267,9 +6311,13 @@ function paAdminHoy(content) {
     _pending = true;
     requestAnimationFrame(function() {
       _pending = false;
-      _paAdminHoyRender(_latestMarc, _latestInc, content, hoy, _latestCanjes, _latestHE, _latestVac, _latestFaltas);
+      // Solo pintar si "Hoy" es la pestaña visible (el contenedor se comparte con las demás)
+      if (PA._lastAdminTab !== 'hoy' || PA._hoyLive !== _live) return;
+      var c = _live.content; if (!c || !document.body.contains(c)) return;
+      _paAdminHoyRender(_latestMarc, _latestInc, c, hoy, _latestCanjes, _latestHE, _latestVac, _latestFaltas);
     });
   }
+  _live.render = _tryRender;
 
   // Cargar tardanzas/ausencias del período (badge ★) — re-renderiza al completar
   _paCargarAusenciasPeriodo(_tryRender);
@@ -7615,6 +7663,7 @@ function paEliminarMarcacion(marcId) {
     return;
   }
   paConfirm('¿Eliminar este registro? ' + nom + ' — Esta acción no se puede deshacer.', function() {
+  if (m && m.fecha && window._paDiaResumenBorrar) window._paDiaResumenBorrar(m.fecha);
   paDb.collection('paMarcaciones').doc(marcId).delete()
     .then(function() {
       delete PA._marcacionesDetalle[marcId];
@@ -8852,10 +8901,9 @@ function _paCargarAusenciasPeriodo(cb) {
     var _fc = _c.getFullYear() + '-' + String(_c.getMonth()+1).padStart(2,'0') + '-' + String(_c.getDate()).padStart(2,'0');
     if (_fc >= _ayerA || _fc > _q.hasta || !_memo.dias[_fc]) { _desdeLeer = _fc; break; }
   }
-  paDb.collection('paMarcaciones')
-    .where('fecha', '>=', _desdeLeer)
-    .where('fecha', '<=', _q.hasta)
-    .get()
+  (typeof window._pcMarcRango === 'function'
+    ? window._pcMarcRango(PA.empresa, _desdeLeer, _q.hasta)   // (C-17) días cerrados desde su resumen
+    : paDb.collection('paMarcaciones').where('fecha', '>=', _desdeLeer).where('fecha', '<=', _q.hasta).get())
     .then(function(snapSrv) {
       // Unir lo guardado (días anteriores) con lo leído del servidor
       var _docs = [];
@@ -12210,7 +12258,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-B';
+var PA_VERSION = 'v2026-12-04-C';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -12804,17 +12852,82 @@ window.addEventListener('DOMContentLoaded', function() {
   // (3-dic: ~8 mil lecturas en una hora por 5 revisiones).
   var _MC_DIA = {};
   function _ymdMas(f, n){ var d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+  // ── (C-17) Resumen del día ─────────────────────────────────────────
+  // Un día CERRADO (anteayer o antes) se guarda en UN solo registro
+  // paConfig/dia_<empresa>_<fecha> con todas sus marcaciones. Revisión previa,
+  // reporte y ausencias leen 1 registro por día en vez de ~100-150.
+  // Si se corrige, agrega o elimina una marcación de ese día, el resumen se
+  // borra y se vuelve a armar desde las marcaciones la próxima vez.
+  function _diaId(E, f){ return 'dia_' + E + '_' + f; }
+  function _diaCerrado(f){ return f <= _ymdMas(paHoy(), -2); }
+  function _diaSer(v){
+    if (v && typeof v.toMillis === 'function') return { __ts: v.toMillis() };
+    if (Array.isArray(v)) return v.map(_diaSer);
+    if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function(k){ o[k] = _diaSer(v[k]); }); return o; }
+    return v;
+  }
+  function _diaRev(v){
+    if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.__ts === 'number' && Object.keys(v).length === 1) {
+      try { return firebase.firestore.Timestamp.fromMillis(v.__ts); } catch(e) { return v.__ts; }
+    }
+    if (Array.isArray(v)) return v.map(_diaRev);
+    if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function(k){ o[k] = _diaRev(v[k]); }); return o; }
+    return v;
+  }
+  function _diaLeer(E, f){
+    return paDb.collection('paConfig').doc(_diaId(E, f)).get().then(function(d){
+      if (!d.exists) return null;
+      var x = d.data() || {};
+      if (x.v !== 1 || x.e !== E || x.f !== f || typeof x.j !== 'string') return null;
+      var arr = JSON.parse(x.j);
+      if (!Array.isArray(arr) || arr.length !== x.n) return null;
+      return arr.map(function(r){
+        var id = r.__id, dat = _diaRev(r); delete dat.__id;
+        return { id: id, exists: true, _resumen: true, ref: paDb.collection('paMarcaciones').doc(id), data: function(){ return Object.assign({}, dat); } };
+      });
+    }).catch(function(){ return null; });
+  }
+  function _diaGuardar(E, f, docs){
+    try {
+      var arr = docs.map(function(d){ return Object.assign({ __id: d.id }, _diaSer(d.data())); });
+      var j = JSON.stringify(arr);
+      if (j.length > 800000) return;
+      paDb.collection('paConfig').doc(_diaId(E, f)).set({ v: 1, e: E, f: f, n: arr.length, j: j, ts: Date.now(), ver: PA_VERSION })
+        .catch(function(e){ console.warn('[resumen día]', e && e.message); });
+    } catch(e) {}
+  }
+  function _diaBorrar(f, E){
+    E = E || (typeof PA !== 'undefined' && PA.empresa);
+    if (!f || !E || !_diaCerrado(f)) return;
+    delete _MC_DIA[f];
+    try { paDb.collection('paConfig').doc(_diaId(E, f)).delete().catch(function(){}); } catch(e) {}
+  }
+  window._paDiaResumenBorrar = _diaBorrar;
   function _pcMarcRango(E, ini, hasta, S){
     var ayerX = _ymdMas(paHoy(), -1), dias = [];
     for (var f = ini; f <= hasta; f = _ymdMas(f, 1)) dias.push(f);
     var fresco = function(f){ var c = _MC_DIA[f]; return !!c && c.e === E && (Date.now() - c.ts) < (f >= ayerX ? 3*60000 : 60*60000); };
-    var primero = null; for (var i = 0; i < dias.length; i++) if (!fresco(dias[i])) { primero = dias[i]; break; }
-    var p = primero
-      ? paDb.collection('paMarcaciones').where('empresa','==',E).where('fecha','>=',primero).where('fecha','<=',hasta).get(S || {}).then(function(sn){
+    var faltan = dias.filter(function(f){ return !fresco(f); });
+    var cerrados = faltan.filter(_diaCerrado);
+    var p = !faltan.length ? Promise.resolve() : Promise.all(cerrados.map(function(f){ return _diaLeer(E, f); })).then(function(res){
+      var sinRes = faltan.filter(function(f){ return !_diaCerrado(f); });
+      res.forEach(function(r, i){ if (r) _MC_DIA[cerrados[i]] = { e: E, ts: Date.now(), docs: r }; else sinRes.push(cerrados[i]); });
+      if (!sinRes.length) return;
+      sinRes.sort();
+      // Consultar por tramos de días seguidos (no releer días que ya tienen resumen)
+      var tramos = [], t = null;
+      sinRes.forEach(function(f){ if (t && _ymdMas(t[1], 1) === f) t[1] = f; else { t = [f, f]; tramos.push(t); } });
+      return Promise.all(tramos.map(function(tr){
+        return paDb.collection('paMarcaciones').where('empresa','==',E).where('fecha','>=',tr[0]).where('fecha','<=',tr[1]).get(S || {}).then(function(sn){
           var by = {}; sn.forEach(function(d){ var x = d.data(); (by[x.fecha] = by[x.fecha] || []).push(d); });
-          dias.forEach(function(f){ if (f >= primero) _MC_DIA[f] = { e: E, ts: Date.now(), docs: by[f] || [] }; });
-        })
-      : Promise.resolve();
+          var delServidor = !(sn.metadata && sn.metadata.fromCache);
+          for (var f = tr[0]; f <= tr[1]; f = _ymdMas(f, 1)) {
+            _MC_DIA[f] = { e: E, ts: Date.now(), docs: by[f] || [] };
+            if (delServidor && _diaCerrado(f)) _diaGuardar(E, f, by[f] || []);
+          }
+        });
+      }));
+    });
     return p.then(function(){
       var all = []; dias.forEach(function(f){ ((_MC_DIA[f] || {}).docs || []).forEach(function(d){ all.push(d); }); });
       return { docs: all, size: all.length, forEach: function(fn){ all.forEach(fn); } };
@@ -12823,10 +12936,16 @@ window.addEventListener('DOMContentLoaded', function() {
   window._pcMarcRango = _pcMarcRango;
   function _mcInvalidar(ref, data){
     try {
-      if (data && data.fecha) { delete _MC_DIA[data.fecha]; return; }
+      if (data && data.fecha) { delete _MC_DIA[data.fecha]; _diaBorrar(data.fecha); return; }
       var id = ref && ref.id, hallado = false;
-      if (id) Object.keys(_MC_DIA).forEach(function(f){ if ((_MC_DIA[f].docs || []).some(function(d){ return d.id === id; })) { delete _MC_DIA[f]; hallado = true; } });
-      if (!hallado) { var h = paHoy(); delete _MC_DIA[h]; delete _MC_DIA[_ymdMas(h, -1)]; }
+      if (id) Object.keys(_MC_DIA).forEach(function(f){ if ((_MC_DIA[f].docs || []).some(function(d){ return d.id === id; })) { delete _MC_DIA[f]; _diaBorrar(f); hallado = true; } });
+      if (!hallado) {
+        var h = paHoy(); delete _MC_DIA[h]; delete _MC_DIA[_ymdMas(h, -1)];
+        // Fecha desconocida: averiguarla del propio registro para borrar su resumen
+        if (ref && typeof ref.get === 'function' && String(ref.path || '').indexOf('paMarcaciones/') === 0) {
+          ref.get().then(function(d){ if (d && d.exists) _diaBorrar((d.data() || {}).fecha); }).catch(function(){});
+        }
+      }
     } catch(e) { _MC_DIA = {}; }
   }
   var _PC_COLS = { paMarcaciones:'mc', paIncapacidades:'inc', paVacaciones:'vac', paCanjes:'cj', paAccionesPersonal:'ap' };
@@ -13948,6 +14067,8 @@ function _paSolicitarCambioMarc(sol) {
 }
 
 function _paAplicarCambioMarc(id, s) {
+  if (s && s.fecha && window._paDiaResumenBorrar) window._paDiaResumenBorrar(s.fecha);
+  if (s && s.datos && s.datos.fecha && s.datos.fecha !== s.fecha && window._paDiaResumenBorrar) window._paDiaResumenBorrar(s.datos.fecha);
   var sello = { _autorizadoPor: _paNombreLlave(), _autorizadoTs: Date.now(), _solicitadoPor: s.solicitadoPor || '' };
   var p;
   if (s.accion === 'editar') {

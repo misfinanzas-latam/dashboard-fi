@@ -917,6 +917,39 @@ try {
       }
     });
   paStorage = firebase.storage(_paApp);
+  // (C-16/C-17) Mantener al día el sello de la lista de empleados/PIN y borrar el
+  // resumen de un día cerrado cuando se toca una marcación de ese día.
+  (function(){
+    try {
+      var F = firebase.firestore, IGN = { lastSeen:1, lastVersion:1, empleadoId:1, empresa:1, avisosPA:1 }, pend = null;
+      function ymd(n){ var d = new Date(); d.setHours(12); d.setDate(d.getDate() + n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+      function emp(){ return (window.PA && PA.empresa) || 'FISDC'; }
+      function sello(){ if (pend) return; pend = setTimeout(function(){ pend = null; paDb.collection('paConfig').doc('sellos_' + emp()).set({ paPins: Date.now() }, { merge: true }).catch(function(){}); }, 400); }
+      function borrarDia(f){ if (f && f <= ymd(-2)) paDb.collection('paConfig').doc('dia_' + emp() + '_' + f).delete().catch(function(){}); }
+      function revisar(ref, data, esDelete){
+        var col = String((ref && ref.path) || '').split('/')[0];
+        if (col === 'paPins' && (!data || typeof data !== 'object' || Object.keys(data).some(function(k){ return !IGN[k]; }))) sello();
+        if (col === 'paMarcaciones') {
+          if (data && data.fecha) borrarDia(data.fecha);
+          else if (!esDelete && ref && ref.get && String(ref.path).indexOf('paMarcaciones/') === 0) ref.get().then(function(d){ if (d.exists) borrarDia((d.data() || {}).fecha); }).catch(function(){});
+        }
+      }
+      function env(clase, m, usaArg){
+        var o = clase && clase.prototype && clase.prototype[m]; if (typeof o !== 'function') return;
+        clase.prototype[m] = function(a, b){
+          var ref = usaArg ? a : this, data = usaArg ? b : a, self = this, args = arguments;
+          if (m === 'delete' && !usaArg && String((ref && ref.path) || '').indexOf('paMarcaciones/') === 0) {
+            // Leer la fecha ANTES de borrar
+            return ref.get().then(function(d){ if (d.exists) borrarDia((d.data() || {}).fecha); }, function(){}).then(function(){ return o.apply(self, args); });
+          }
+          try { revisar(ref, data, m === 'delete'); } catch(e) {}
+          return o.apply(this, arguments);
+        };
+      }
+      ['set','update','delete'].forEach(function(m){ env(F.DocumentReference, m, false); env(F.WriteBatch, m, true); env(F.Transaction, m, true); });
+      env(F.CollectionReference, 'add', false);
+    } catch(e) {}
+  })();
   // ── Sesión anónima de Firebase (seguridad, nov-2026) ─────────────────
   // Las reglas de Firestore exigirán una sesión para ESCRIBIR en las colecciones
   // del portal (pa*). El portal entra solo con PIN, así que abre una sesión
@@ -6604,7 +6637,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-03-GZ-A';
+var PA_VERSION = 'v2026-12-04-GZ-A';
 
 (function paAutoUpdate() {
   // Sin polling por timer — el chequeo se dispara al presionar el nombre del empleado
