@@ -2677,7 +2677,7 @@ function paAutoCompletarDiaAnterior(callback) {
   if (!emp) { _cbOnce(); return; }
 
   // Últimos 7 días bastan para cerrar un turno abierto (antes: todo el historial)
-  _paMarcEmp(emp.id, _gzFechaHaceNDias(7))
+  _paMarcEmp(emp.id, _gzFechaHaceNDias(new Date(paHoy() + 'T12:00:00').getDay() === 1 ? 2 : 1), _gzFechaHaceNDias(1))
     .then(function(snap) {
       // Agrupar por fecha
       var porFecha = {};
@@ -6637,7 +6637,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-GZ-A';
+var PA_VERSION = 'v2026-12-04-GZ-B';
 
 (function paAutoUpdate() {
   // Sin polling por timer — el chequeo se dispara al presionar el nombre del empleado

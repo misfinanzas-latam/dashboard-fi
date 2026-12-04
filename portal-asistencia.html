@@ -3902,7 +3902,7 @@ function _paMarcEmp(empId, desde, hasta) {
 }
 function paAutoCompletarDiaAnterior(callback) {
   // Guard: prevenir doble ejecución simultánea
-  if (PA._diaAntRunning) { _cbOnce(); return; }
+  if (PA._diaAntRunning) { if (callback) callback(); return; }
   PA._diaAntRunning = true;
   var _cbOnce = function(){ PA._diaAntRunning = false; callback(); };
   var hoy = paHoy();
@@ -3914,8 +3914,14 @@ function paAutoCompletarDiaAnterior(callback) {
   // turno sin cerrar. Con meses de historial acumulado, eso significa
   // pagar cientos de lecturas en cada login. Solo se necesitan los
   // ultimos dias — 7 de margen cubre incluso un fin de semana largo.
-  var _diaAntDesde = _paFechaHaceNDias(7);
-  _paMarcEmp(emp.id, _diaAntDesde)
+  // (C-18) Regla: lunes → revisar sábado y domingo; cualquier otro día → solo el día anterior.
+  // Y una sola vez por día en cada teléfono (las demás entradas del día no vuelven a consultar).
+  var _kDA = 'pa_diaant_' + emp.id;
+  try { if (localStorage.getItem(_kDA) === hoy) { _cbOnce(); return; } } catch(e) {}
+  var _dowHoy = new Date(hoy + 'T12:00:00').getDay();
+  var _diaAntDesde = _paFechaHaceNDias(_dowHoy === 1 ? 2 : 1);
+  var _diaAntHasta = _paFechaHaceNDias(1);
+  _paMarcEmp(emp.id, _diaAntDesde, _diaAntHasta)
     .then(function(snap) {
       // Agrupar por fecha
       var porFecha = {};
@@ -3944,7 +3950,7 @@ function paAutoCompletarDiaAnterior(callback) {
         }
       });
 
-      if (diasAbiertos.length === 0) { _cbOnce(); return; }
+      if (diasAbiertos.length === 0) { try { localStorage.setItem(_kDA, hoy); } catch(e) {} _cbOnce(); return; }
 
       var pending = diasAbiertos.length;
       diasAbiertos.forEach(function(dia) {
@@ -12258,7 +12264,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-C';
+var PA_VERSION = 'v2026-12-04-D';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
