@@ -2618,6 +2618,22 @@ function paAutoCompletarAlmuerzo(marcs, callback) {
 }
 
 
+// Marcaciones de UN empleado en un rango de fechas. Usa el índice compuesto
+// (empleadoId + fecha); si el índice no existe en Firebase, no falla: lee las
+// marcaciones del empleado y filtra las fechas aquí (como antes).
+function _paMarcEmp(empId, desde, hasta) {
+  var q = paDb.collection('paMarcaciones').where('empleadoId','==',empId).where('fecha','>=',desde);
+  if (hasta) q = q.where('fecha','<=',hasta);
+  return q.get().catch(function(e){
+    if (!e || (e.code !== 'failed-precondition' && !/index/i.test(e.message || ''))) throw e;
+    if (!window._paAvisoIndice) { window._paAvisoIndice = true; console.warn('[índice faltante] paMarcaciones(empleadoId, fecha) — usando consulta sin rango', e.message);
+      try { if (window.UsoMonitor && UsoMonitor.reportar) UsoMonitor.reportar('Falta índice paMarcaciones(empleadoId,fecha)'); } catch(_) {} }
+    return paDb.collection('paMarcaciones').where('empleadoId','==',empId).get().then(function(sn){
+      var docs = []; sn.forEach(function(d){ var f = (d.data() || {}).fecha || ''; if (f >= desde && (!hasta || f <= hasta)) docs.push(d); });
+      return { docs: docs, size: docs.length, empty: !docs.length, forEach: function(fn){ docs.forEach(fn); } };
+    });
+  });
+}
 function paAutoCompletarDiaAnterior(callback) {
   // Guard: prevenir doble ejecución simultánea
   if (PA._diaAntRunning) { _cbOnce(); return; }
@@ -2628,10 +2644,7 @@ function paAutoCompletarDiaAnterior(callback) {
   if (!emp) { _cbOnce(); return; }
 
   // Últimos 7 días bastan para cerrar un turno abierto (antes: todo el historial)
-  paDb.collection('paMarcaciones')
-    .where('empleadoId', '==', emp.id)
-    .where('fecha', '>=', _gzFechaHaceNDias(7))
-    .get()
+  _paMarcEmp(emp.id, _gzFechaHaceNDias(7))
     .then(function(snap) {
       // Agrupar por fecha
       var porFecha = {};
@@ -2875,11 +2888,7 @@ function paTardanzasEmp(empId, marcaciones, horaEntradaStr) {
 function paCargarTardanzasEmpActual(callback) {
   if (!PA.empleado) { if(callback) callback(); return; }
   var q = _quincenaActual();
-  paDb.collection('paMarcaciones')
-    .where('empleadoId','==', PA.empleado.id)
-    .where('fecha','>=', q.desde)
-    .where('fecha','<=', q.hasta)
-    .get()
+  _paMarcEmp(PA.empleado.id, q.desde, q.hasta)
     .then(function(snap) {
       var marcaciones = {};
       marcaciones[PA.empleado.id] = {};
@@ -6595,7 +6604,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-02-GZ-B';
+var PA_VERSION = 'v2026-12-03-GZ-A';
 
 (function paAutoUpdate() {
   // Sin polling por timer — el chequeo se dispara al presionar el nombre del empleado

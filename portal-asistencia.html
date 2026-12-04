@@ -3849,6 +3849,22 @@ function paAutoCompletarAlmuerzo(marcacionesHoy, fecha, empData, callback) {
 // AUTO-CIERRE DIA ANTERIOR ABIERTO
 // Si el empleado no marco salida ayer, se cierra a las 5pm sin HE
 // ══════════════════════════════════════════════════════
+// Marcaciones de UN empleado en un rango de fechas. Usa el índice compuesto
+// (empleadoId + fecha); si el índice no existe en Firebase, no falla: lee las
+// marcaciones del empleado y filtra las fechas aquí (como antes).
+function _paMarcEmp(empId, desde, hasta) {
+  var q = paDb.collection('paMarcaciones').where('empleadoId','==',empId).where('fecha','>=',desde);
+  if (hasta) q = q.where('fecha','<=',hasta);
+  return q.get().catch(function(e){
+    if (!e || (e.code !== 'failed-precondition' && !/index/i.test(e.message || ''))) throw e;
+    if (!window._paAvisoIndice) { window._paAvisoIndice = true; console.warn('[índice faltante] paMarcaciones(empleadoId, fecha) — usando consulta sin rango', e.message);
+      try { if (window.UsoMonitor && UsoMonitor.reportar) UsoMonitor.reportar('Falta índice paMarcaciones(empleadoId,fecha)'); } catch(_) {} }
+    return paDb.collection('paMarcaciones').where('empleadoId','==',empId).get().then(function(sn){
+      var docs = []; sn.forEach(function(d){ var f = (d.data() || {}).fecha || ''; if (f >= desde && (!hasta || f <= hasta)) docs.push(d); });
+      return { docs: docs, size: docs.length, empty: !docs.length, forEach: function(fn){ docs.forEach(fn); } };
+    });
+  });
+}
 function paAutoCompletarDiaAnterior(callback) {
   // Guard: prevenir doble ejecución simultánea
   if (PA._diaAntRunning) { _cbOnce(); return; }
@@ -3864,10 +3880,7 @@ function paAutoCompletarDiaAnterior(callback) {
   // pagar cientos de lecturas en cada login. Solo se necesitan los
   // ultimos dias — 7 de margen cubre incluso un fin de semana largo.
   var _diaAntDesde = _paFechaHaceNDias(7);
-  paDb.collection('paMarcaciones')
-    .where('empleadoId', '==', emp.id)
-    .where('fecha', '>=', _diaAntDesde)
-    .get()
+  _paMarcEmp(emp.id, _diaAntDesde)
     .then(function(snap) {
       // Agrupar por fecha
       var porFecha = {};
@@ -4033,11 +4046,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
       Promise.all([
         // Solo la quincena en curso (rango sobre un unico campo -> sin
         // indice compuesto). Antes leia todo el historial del empleado.
-        paDb.collection('paMarcaciones')
-          .where('empleadoId', '==', empId)   // solo este empleado (antes: la quincena de TODA la empresa, miles de lecturas por salida)
-          .where('fecha', '>=', _q.desde)
-          .where('fecha', '<=', _q.hasta)
-          .get(),
+        _paMarcEmp(empId, _q.desde, _q.hasta),
         paDb.collection('paAccionesPersonal')
           .where('empresa',   '==', PA.empresa)
           .where('empleadoId','==', empId)
@@ -4241,10 +4250,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
     // Single WHERE para evitar índice compuesto; filtrar cliente por empresa/fecha/tipo.
     // Igual que la busqueda local: la entrada puede estar fechada hoy o
     // el dia calendario anterior (turno que cruza la medianoche).
-    paDb.collection('paMarcaciones')
-      .where('empleadoId', '==', empId)
-      .where('fecha', '>=', _diaAntesHoy)   // solo ayer y hoy (antes: todo el historial)
-      .get().then(function(snap) {
+    _paMarcEmp(empId, _diaAntesHoy).then(function(snap) {
         var entradaDoc = null;
         var entradaDocPrevio = null;
         snap.forEach(function(d) {
@@ -4451,11 +4457,7 @@ function paCargarTardanzasEmpActual(callback) {
   // empleado y filtraba la quincena despues, en el cliente (linea de
   // abajo comentada). El rango q.desde/q.hasta ya estaba calculado —
   // solo faltaba usarlo en la consulta misma.
-  paDb.collection('paMarcaciones')
-    .where('empleadoId','==', PA.empleado.id)
-    .where('fecha','>=', q.desde)
-    .where('fecha','<=', q.hasta)
-    .get()
+  _paMarcEmp(PA.empleado.id, q.desde, q.hasta)
     .then(function(snap) {
       var marcaciones = {};
       marcaciones[PA.empleado.id] = {};
@@ -5561,11 +5563,11 @@ function paLoadHistorial() {
   var col = { marc: 'paMarcaciones', extra: 'paHorasExtra', canje: 'paCanjes', vac: 'paVacaciones', inc: 'paIncapacidades' }[tab];
   
   // Marcaciones: solo los últimos 45 días (la vista muestra 30 fechas). Antes leía todo el historial.
-  var _qh = paDb.collection(col).where('empleadoId', '==', PA.empleado.id);
+  var _qh;
   if (tab === 'marc') { var _dh = new Date(paHoy() + 'T12:00:00'); _dh.setDate(_dh.getDate() - 45);
-    _qh = _qh.where('fecha', '>=', _dh.getFullYear() + '-' + String(_dh.getMonth()+1).padStart(2,'0') + '-' + String(_dh.getDate()).padStart(2,'0')); }
-  else _qh = paDb.collection(col).where('empresa', '==', PA.empresa).where('empleadoId', '==', PA.empleado.id);
-  _qh.get().then(function(snap) {
+    _qh = _paMarcEmp(PA.empleado.id, _dh.getFullYear() + '-' + String(_dh.getMonth()+1).padStart(2,'0') + '-' + String(_dh.getDate()).padStart(2,'0')); }
+  else _qh = paDb.collection(col).where('empresa', '==', PA.empresa).where('empleadoId', '==', PA.empleado.id).get();
+  _qh.then(function(snap) {
       var docs = [];
       snap.forEach(function(d){
         var r=Object.assign({id:d.id}, d.data());
@@ -7009,11 +7011,7 @@ function paAccionPersonalTardanza(empId, empNombre, empCargo) {
   paToast('Calculando tardanzas de la quincena ' + periodoLabel + '...');
 
   // Solo la quincena (antes: todo el historial del empleado)
-  paDb.collection('paMarcaciones')
-    .where('empleadoId', '==', empId)
-    .where('fecha', '>=', _q.desde)
-    .where('fecha', '<=', _q.hasta)
-    .get()
+  _paMarcEmp(empId, _q.desde, _q.hasta)
     .then(function(snap) {
       var tardanzas = [];
       snap.forEach(function(d) {
@@ -9868,8 +9866,7 @@ function _paRecalcularHEPendientes(empIds, callback) {
       docsRelevantes.forEach(function(x){ var e = x.data.empleadoId, f = x.data.fecha; if (!f) return;
         var r = _rangos[e] || (_rangos[e] = { d: f, h: f }); if (f < r.d) r.d = f; if (f > r.h) r.h = f; });
       Promise.all(Object.keys(_rangos).map(function(e){
-        return paDb.collection('paMarcaciones').where('empleadoId','==',e)
-          .where('fecha','>=',_rangos[e].d).where('fecha','<=',_rangos[e].h).get();
+        return _paMarcEmp(e, _rangos[e].d, _rangos[e].h);
       }))
         .then(function(_snaps) { return { forEach: function(fn){ _snaps.forEach(function(sn){ sn.forEach(fn); }); } }; })
         .then(function(snapM) {
@@ -10344,7 +10341,7 @@ function _paCargarPanelEmp(empId) {
     paDb.collection("paCanjes").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
     paDb.collection("paIncapacidades").where("empresa","==",empresa).where("empleadoId","==",empId).get(),
     // Solo los últimos 45 días (antes: TODO el historial; el panel muestra las 10 más recientes)
-    paDb.collection("paMarcaciones").where("empleadoId","==",empId).where("fecha",">=",(function(){ var d=new Date(paHoy()+'T12:00:00'); d.setDate(d.getDate()-45); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })()).get(),
+    _paMarcEmp(empId, (function(){ var d=new Date(paHoy()+'T12:00:00'); d.setDate(d.getDate()-45); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); })()),
     paDb.collection("paVacaciones").where("empresa","==",empresa).where("empleadoId","==",empId).get()
   ]).then(function(res) {
     _resuelto = true; clearTimeout(_timeoutId);
@@ -12212,7 +12209,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-03-B';
+var PA_VERSION = 'v2026-12-03-C';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
