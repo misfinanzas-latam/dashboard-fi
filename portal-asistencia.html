@@ -1988,6 +1988,7 @@ function paVerifyAdminPwd() {
       console.log('[Admin] Empleados ya cargados — mostrando admin');
       _paShowAdminPanel();
     }
+    setTimeout(_paZonaResumenLlave, 2500);
   } else {
     if (err) err.textContent = '❌ Incorrecta — ' + entered.length + ' chars ingresados';
     inp.select();
@@ -2448,6 +2449,8 @@ function paLoadEmpleados(callback) {
         if (cfg.periodoHE)    PA.periodoHE    = cfg.periodoHE;
         PA.turnosFinde = cfg.turnosFinde || {};
         PA.excesosAut = cfg.excesosAutorizados || {};
+        PA.lugares = cfg.lugaresPermitidos || [];
+        PA.zonaModo = cfg.zonaModo || 'apagado';
       }
       if (!PA.feriados.length) {
         var yr = new Date().getFullYear();
@@ -5270,6 +5273,9 @@ function paConfirmarMarca() {
       // Precisión aceptada sin revisión: 100 m. Más que eso se guarda igual,
       // pero queda marcada para que el administrador la revise en "Hoy".
       gpsBajaPrecision: !!(PA.location && PA.location.acc != null && PA.location.acc > 100),
+      // (C-23) Lugar permitido más cercano (se calcula en el teléfono, sin lecturas)
+      zona: _paZonaEval(PA.location),
+      fueraZona: !!((_paZonaEval(PA.location) || {}).fuera),
       // sinGPS solo se guarda si no hay GPS — obligatorio así que normalmente nunca llega aquí
       centroId: centroId,
       centroNombre: centro ? centro.nombre : '',
@@ -5436,7 +5442,215 @@ function paConfirmarMarca() {
 }
 
 
+// ══════════════════════════════════════════════════════════════════
+// (C-23) LUGARES PERMITIDOS DE REGISTRO — alerta de marcación fuera de zona
+// Modo (paConfig.zonaModo): 'apagado' | 'prueba' (solo se anota y se ve en "Hoy")
+// | 'activo' (aviso al empleado + justificación + decisión del administrador).
+// La comparación se hace en el teléfono con la lista ya cargada: 0 lecturas extra.
+// ══════════════════════════════════════════════════════════════════
+var PA_ZONA_RADIO = 1000;
+function _paDistM(lat1, lng1, lat2, lng2) {
+  var R = 6371000, r = Math.PI / 180;
+  var dLa = (lat2 - lat1) * r, dLo = (lng2 - lng1) * r;
+  var a = Math.sin(dLa/2) * Math.sin(dLa/2) + Math.cos(lat1*r) * Math.cos(lat2*r) * Math.sin(dLo/2) * Math.sin(dLo/2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+function _paZonaEval(loc) {
+  try {
+    var modo = PA.zonaModo || 'apagado';
+    if (modo === 'apagado' || !loc || loc.lat == null || loc.lng == null) return null;
+    var L = PA.lugares || []; if (!L.length) return null;
+    var best = null;
+    L.forEach(function(p){
+      if (p.lat == null || p.lng == null) return;
+      var d = _paDistM(+loc.lat, +loc.lng, +p.lat, +p.lng);
+      var margen = d - (+p.radio || PA_ZONA_RADIO);
+      if (!best || margen < best.margen) best = { p: p, d: d, margen: margen };
+    });
+    if (!best) return null;
+    // Si el GPS es impreciso se le da el beneficio de la duda (hasta 500 m)
+    var acc = Math.min(Math.max(+loc.acc || 0, 0), 500);
+    return { fuera: (best.d - acc) > (+best.p.radio || PA_ZONA_RADIO), distM: Math.round(best.d), lugar: best.p.nombre || '',
+             lugarId: best.p.id || '', radio: +best.p.radio || PA_ZONA_RADIO, acc: Math.round(+loc.acc || 0), modo: modo };
+  } catch(e) { return null; }
+}
+function _paFmtDist(m) { return m >= 1000 ? (Math.round(m / 100) / 10) + ' km' : Math.round(m) + ' m'; }
+
+// Al guardar una marcación fuera de zona (modo activo): aviso al administrador + pedir justificación al empleado
+function _paZonaTrasMarcar(docData) {
+  try {
+    var z = docData && docData.zona;
+    if (!z || !z.fuera || z.modo !== 'activo' || !paDb) return;
+    var id = 'FZ_' + docData.folio;
+    var loc = docData.ubicacion || {};
+    paDb.collection('paNotificaciones').doc(id).set({
+      empresa: PA.empresa, tipo: 'FUERA_ZONA', estado: 'pendiente',
+      empleadoId: docData.empleadoId, empleadoNombre: docData.empleadoNombre, cargo: docData.cargo || '',
+      fecha: docData.fecha, hora: docData.hora || '', tipoMarca: docData.tipo, folio: docData.folio,
+      distM: z.distM, lugar: z.lugar, radio: z.radio, acc: z.acc, lat: loc.lat || null, lng: loc.lng || null,
+      concepto: '📍 Marcación fuera de zona', justificacion: '', ts: Date.now()
+    }, { merge: true }).catch(function(e){ console.warn('[Zona]', e && e.message); });
+    setTimeout(function(){ _paZonaPedirJustificacion(id, z); }, 900);
+  } catch(e) {}
+}
+function _paZonaPedirJustificacion(id, z) {
+  if (document.getElementById('paZonaOv')) return;
+  var ov = document.createElement('div'); ov.id = 'paZonaOv';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:18px';
+  ov.innerHTML = '<div style="background:#fff;color:#1a1a1a;border-radius:18px;max-width:420px;width:100%;padding:20px;font-family:inherit;box-shadow:0 10px 40px rgba(0,0,0,.3)">'
+    + '<div style="font-size:40px;text-align:center">📍⚠️</div>'
+    + '<div style="font-size:18px;font-weight:800;text-align:center;margin:6px 0 10px;color:#B42318">Marcaste fuera de un lugar permitido</div>'
+    + '<div style="font-size:14px;line-height:1.5">Estás a <b>' + _paFmtDist(z.distM) + '</b> de <b>' + esc(z.lugar) + '</b> (el permitido es ' + _paFmtDist(z.radio) + ').</div>'
+    + '<div style="font-size:14px;line-height:1.5;margin-top:8px;background:#FEF3F2;border-radius:10px;padding:10px">Tu marca <b>sí quedó guardada</b>, pero <b>se te generará una acción de personal</b> si el administrador no aprueba tu justificación.</div>'
+    + '<label style="display:block;font-size:13px;font-weight:700;margin:12px 0 6px">¿Por qué marcaste aquí?</label>'
+    + '<textarea id="paZonaTxt" rows="3" placeholder="Ej.: me enviaron a comprar repuestos a Ferretería X" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid #ccc;border-radius:10px;font-size:14px;font-family:inherit"></textarea>'
+    + '<button id="paZonaEnviar" style="width:100%;margin-top:12px;padding:13px;border:none;border-radius:12px;background:#B42318;color:#fff;font-size:15px;font-weight:800;font-family:inherit">Enviar justificación</button>'
+    + '<button id="paZonaLuego" style="width:100%;margin-top:8px;padding:10px;border:none;background:none;color:#666;font-size:13px;font-family:inherit">Cerrar sin justificar</button>'
+    + '</div>';
+  document.body.appendChild(ov);
+  document.getElementById('paZonaLuego').onclick = function(){ ov.remove(); };
+  document.getElementById('paZonaEnviar').onclick = function(){
+    var t = (document.getElementById('paZonaTxt').value || '').trim();
+    if (t.length < 5) { paToast('Escribe el motivo (al menos unas palabras)', true); return; }
+    this.disabled = true; this.textContent = 'Enviando…';
+    paDb.collection('paNotificaciones').doc(id).set({ justificacion: t, justificacionTs: Date.now() }, { merge: true })
+      .then(function(){ ov.remove(); paToast('✅ Justificación enviada al administrador'); })
+      .catch(function(e){ paToast('Error: ' + (e && e.message), true); });
+  };
+}
+
+// Decisión del administrador
+function paZonaDecidir(id, aprobar) {
+  if (!paDb || !id) return;
+  paDb.collection('paNotificaciones').doc(id).get().then(function(d){
+    if (!d.exists) { paToast('No se encontró el aviso', true); return; }
+    var n = d.data();
+    var quien = PA.adminNombre || 'Administrador';
+    if (aprobar) {
+      paConfirm('¿Aprobar la marcación fuera de zona de ' + (n.empleadoNombre || '') + '? (tenía permiso o la justificación es válida — no se genera acción de personal)', function(){
+        paDb.collection('paNotificaciones').doc(id).update({ estado: 'aprobada', decididoPor: quien, decididoTs: Date.now() })
+          .then(function(){ paToast('✅ Aprobada'); if (window._paPcRefrescar) window._paPcRefrescar(); })
+          .catch(function(e){ paToast('Error: ' + e.message, true); });
+      });
+    } else {
+      paConfirm('¿Rechazar y generar acción de personal a ' + (n.empleadoNombre || '') + ' por marcar fuera de zona?', function(){
+        var motivo = 'Marcación de ' + (n.tipoMarca || '') + ' el ' + n.fecha + ' a las ' + (n.hora || '') + ' fuera de los lugares permitidos: a '
+          + _paFmtDist(n.distM || 0) + ' de ' + (n.lugar || '') + ' (permitido ' + _paFmtDist(n.radio || PA_ZONA_RADIO) + ').'
+          + (n.justificacion ? ' Justificación del empleado: "' + n.justificacion + '" — no aprobada.' : ' El empleado no envió justificación.');
+        paDb.collection('paAccionesPersonal').add({
+          empresa: PA.empresa, empleadoId: n.empleadoId, empleadoNombre: n.empleadoNombre, cargo: n.cargo || '',
+          tipo: 'MARCACION_FUERA_ZONA', concepto: 'Amonestación: marcación fuera de zona', fecha: n.fecha, fechaEmision: paHoy(),
+          motivo: motivo, justificacion: motivo, solicita: quien, autoriza: '', opcionMarcada: 5, estado: 'emitida',
+          creadoPor: 'admin', origen: 'fuera_zona', notifId: id, ts: Date.now()
+        }).then(function(ref){
+          return paDb.collection('paNotificaciones').doc(id).update({ estado: 'rechazada', decididoPor: quien, decididoTs: Date.now(), apId: ref.id });
+        }).then(function(){ paToast('📋 Acción de personal generada'); if (window._paPcRefrescar) window._paPcRefrescar(); })
+          .catch(function(e){ paToast('Error: ' + e.message, true); });
+      });
+    }
+  }).catch(function(e){ paToast('Error: ' + e.message, true); });
+}
+
+// Resumen para WVillanuevaU al entrar: todas las marcaciones fuera de zona desde la última vez
+function _paZonaResumenLlave() {
+  try {
+    if (!paDb || !PA.empresa || !PA.adminNombre) return;
+    if (PA.adminNombre !== _paNombreLlave()) return;
+    var K = 'pa_fz_visto_' + PA.empresa, desde = 0;
+    try { desde = +localStorage.getItem(K) || 0; } catch(e) {}
+    paDb.collection('paNotificaciones').where('empresa','==',PA.empresa).where('tipo','==','FUERA_ZONA').get().then(function(sn){
+      var L = []; sn.forEach(function(d){ var x = d.data(); x._id = d.id; if ((x.decididoTs || x.justificacionTs || x.ts || 0) > desde) L.push(x); });
+      if (!L.length) return;
+      L.sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+      var est = { pendiente: ['⏳ Pendiente', '#B54708'], aprobada: ['✅ Aprobada', '#067647'], rechazada: ['📋 AP generada', '#B42318'] };
+      var filas = L.map(function(x){
+        var e = est[x.estado] || [x.estado, '#666'];
+        return '<div style="border-bottom:1px solid #eee;padding:10px 0">'
+          + '<div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(x.empleadoNombre || '') + '</b><span style="font-size:12px;font-weight:700;color:' + e[1] + '">' + e[0] + '</span></div>'
+          + '<div style="font-size:12px;color:#555">' + esc(x.fecha || '') + ' ' + esc(x.hora || '') + ' · ' + esc(x.tipoMarca || '') + ' · a ' + _paFmtDist(x.distM || 0) + ' de ' + esc(x.lugar || '')
+          + (x.lat ? ' · <a href="https://maps.google.com/?q=' + x.lat + ',' + x.lng + '" target="_blank" rel="noopener">ver mapa</a>' : '') + '</div>'
+          + '<div style="font-size:13px;margin-top:4px">' + (x.justificacion ? '💬 ' + esc(x.justificacion) : '<i style="color:#999">Sin justificación</i>') + '</div>'
+          + (x.decididoPor ? '<div style="font-size:11px;color:#777;margin-top:2px">Decidió: ' + esc(x.decididoPor) + '</div>' : '')
+          + '</div>';
+      }).join('');
+      var ov = document.createElement('div'); ov.id = 'paZonaResOv';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+      ov.innerHTML = '<div style="background:#fff;color:#1a1a1a;border-radius:18px;max-width:520px;width:100%;max-height:85vh;overflow:auto;padding:18px;font-family:inherit">'
+        + '<div style="font-size:17px;font-weight:800;margin-bottom:4px">📍 Marcaciones fuera de zona</div>'
+        + '<div style="font-size:12px;color:#666;margin-bottom:8px">' + L.length + ' desde tu última revisión</div>' + filas
+        + '<button id="paZonaResOk" style="width:100%;margin-top:14px;padding:12px;border:none;border-radius:12px;background:#1F3A5F;color:#fff;font-size:14px;font-weight:800;font-family:inherit">Entendido</button></div>';
+      document.body.appendChild(ov);
+      document.getElementById('paZonaResOk').onclick = function(){ try { localStorage.setItem(K, String(Date.now())); } catch(e) {} ov.remove(); };
+    }).catch(function(e){ console.warn('[Zona resumen]', e && e.message); });
+  } catch(e) {}
+}
+
+// Administrar lugares (solo con la llave de WVillanuevaU)
+function paLugaresAbrir() {
+  if (!_paTieneLlave()) { paToast('🔑 Solo ' + _paNombreLlave() + ' puede administrar los lugares permitidos'); _paAutorizarLlave(paLugaresAbrir); return; }
+  var L = (PA.lugares || []).slice();
+  var modo = PA.zonaModo || 'apagado';
+  function pintar() {
+    var ov = document.getElementById('paLugOv'); if (!ov) return;
+    var filas = L.map(function(p, i){
+      return '<div style="display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);padding:8px 0">'
+        + '<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700">' + esc(p.nombre || '') + '</div>'
+        + '<div style="font-size:11px;color:var(--muted)">' + (+p.lat).toFixed(5) + ', ' + (+p.lng).toFixed(5)
+        + ' · <a href="https://maps.google.com/?q=' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener" style="color:#388bfd">mapa</a></div></div>'
+        + '<input type="number" min="100" max="5000" step="100" value="' + (+p.radio || PA_ZONA_RADIO) + '" onchange="window._paLugRadio(' + i + ',this.value)" style="width:70px;padding:6px;border:1px solid var(--border);border-radius:8px;background:var(--surface2);color:var(--text);font-size:12px" title="Radio en metros">'
+        + '<button onclick="window._paLugQuitar(' + i + ')" style="padding:6px 9px;border:none;border-radius:8px;background:rgba(248,81,73,.15);color:#f85149;font-weight:800;cursor:pointer">✕</button></div>';
+    }).join('');
+    ov.querySelector('#paLugLista').innerHTML = filas || '<div style="color:var(--muted);font-size:13px;padding:10px 0">Sin lugares</div>';
+    ov.querySelector('#paLugCont').textContent = L.length + ' lugares';
+  }
+  window._paLugRadio = function(i, v){ L[i].radio = Math.max(100, Math.min(5000, +v || PA_ZONA_RADIO)); };
+  window._paLugQuitar = function(i){ paConfirm('¿Quitar "' + L[i].nombre + '"?', function(){ L.splice(i, 1); pintar(); }); };
+  window._paLugAgregar = function(usarGps){
+    var nom = (document.getElementById('paLugNom').value || '').trim();
+    if (!nom) { paToast('Escribe el nombre del lugar', true); return; }
+    function agregar(lat, lng){ L.unshift({ id: 'L' + Date.now().toString(36), nombre: nom, lat: +(+lat).toFixed(6), lng: +(+lng).toFixed(6), radio: PA_ZONA_RADIO, agregadoPor: _paNombreLlave(), ts: Date.now() });
+      document.getElementById('paLugNom').value = ''; document.getElementById('paLugCoord').value = ''; pintar(); paToast('Agregado — toca Guardar'); }
+    if (usarGps) {
+      if (!navigator.geolocation) { paToast('Este teléfono no da ubicación', true); return; }
+      paToast('Obteniendo tu ubicación…');
+      navigator.geolocation.getCurrentPosition(function(pos){ agregar(pos.coords.latitude, pos.coords.longitude); },
+        function(){ paToast('No se pudo obtener la ubicación', true); }, { enableHighAccuracy: true, timeout: 15000 });
+      return;
+    }
+    var t = document.getElementById('paLugCoord').value || '';
+    var m = t.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || t.match(/[?&](?:q|ll|query)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/) || t.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+    if (!m) { paToast('Pega coordenadas (13.70, -89.21) o un enlace de Google Maps con coordenadas', true); return; }
+    agregar(m[1], m[2]);
+  };
+  window._paLugGuardar = function(){
+    var nuevoModo = document.getElementById('paLugModo').value;
+    paDb.collection('paConfig').doc(PA.empresa).set({ lugaresPermitidos: L, zonaModo: nuevoModo, zonaActualizado: { por: _paNombreLlave(), ts: Date.now() } }, { merge: true })
+      .then(function(){ PA.lugares = L; PA.zonaModo = nuevoModo; paToast('✅ Lugares guardados (' + L.length + ') — modo: ' + nuevoModo); document.getElementById('paLugOv').remove(); })
+      .catch(function(e){ paToast('Error: ' + e.message, true); });
+  };
+  var ov = document.createElement('div'); ov.id = 'paLugOv';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px';
+  var sel = function(v, t){ return '<option value="' + v + '"' + (modo === v ? ' selected' : '') + '>' + t + '</option>'; };
+  ov.innerHTML = '<div style="background:var(--surface);color:var(--text);border-radius:16px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:16px;font-family:inherit">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center"><div style="font-size:16px;font-weight:800">📍 Lugares permitidos de registro</div>'
+    + '<button onclick="document.getElementById(\'paLugOv\').remove()" style="border:none;background:none;font-size:20px;color:var(--muted);cursor:pointer">✕</button></div>'
+    + '<div style="font-size:12px;color:var(--muted);margin:4px 0 10px">Fuera del radio de todos estos lugares, la marca se señala como "fuera de zona". <span id="paLugCont"></span></div>'
+    + '<label style="font-size:12px;font-weight:700">Modo</label>'
+    + '<select id="paLugModo" style="width:100%;padding:9px;margin:4px 0 12px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface2);color:var(--text);font-size:13px">'
+    + sel('apagado', 'Apagado') + sel('prueba', 'Prueba — solo se señala en "Hoy", sin avisar ni acción de personal') + sel('activo', 'Activo — aviso al empleado, justificación y decisión del administrador') + '</select>'
+    + '<div style="background:var(--surface2);border-radius:12px;padding:10px;margin-bottom:10px">'
+    + '<input id="paLugNom" placeholder="Nombre del lugar (ej.: Bodega QCC)" style="width:100%;box-sizing:border-box;padding:9px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-size:13px;margin-bottom:6px">'
+    + '<button onclick="window._paLugAgregar(true)" style="width:100%;padding:10px;border:none;border-radius:10px;background:#2ea043;color:#fff;font-weight:800;font-size:13px;cursor:pointer;margin-bottom:6px">📍 Agregar con mi ubicación actual</button>'
+    + '<div style="display:flex;gap:6px"><input id="paLugCoord" placeholder="o pega coordenadas / enlace de Google Maps" style="flex:1;padding:9px;border:1.5px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-size:12px">'
+    + '<button onclick="window._paLugAgregar(false)" style="padding:9px 12px;border:none;border-radius:10px;background:#388bfd;color:#fff;font-weight:800;cursor:pointer">Agregar</button></div></div>'
+    + '<div id="paLugLista"></div>'
+    + '<button onclick="window._paLugGuardar()" style="width:100%;margin-top:12px;padding:12px;border:none;border-radius:12px;background:#CC0000;color:#fff;font-size:14px;font-weight:800;cursor:pointer">Guardar</button></div>';
+  document.body.appendChild(ov);
+  pintar();
+}
+
 function _paMostrarExito(docData, calc) {
+  if (docData && docData.fueraZona && !docData._zonaAvisada) { docData._zonaAvisada = true; _paZonaTrasMarcar(docData); }
   var tipos = {
     entrada:          { icon:'🏢', title:'¡Entrada registrada!',         sub:'Tu llegada fue marcada correctamente.' },
     almuerzo_salida:  { icon:'🍽️', title:'¡Buen provecho!',              sub:'Salida a almuerzo registrada.' },
@@ -6499,6 +6713,7 @@ function _paAdminHoyRender(snap, snapInc, content, hoy, snapCanjes, snapHE, snap
           var _accM = (r.ubicacion && r.ubicacion.acc != null) ? Math.round(r.ubicacion.acc) : null;
           var _gpsBaja = r.gpsBajaPrecision === true || (_accM != null && _accM > 100 && !(r.ubicacion && r.ubicacion.manual));
           var badges  = (hasFoto ? '📸' : '') + (hasLoc ? '📍' : '') + (hasSinGPS && !hasLoc ? ' <span style="font-size:9px;color:#e8a020" title="Sin GPS">⚠️</span>' : '')
+            + (r.fueraZona && r.zona ? ' <span style="font-size:10px;font-weight:800;color:#B42318;background:rgba(180,35,24,.12);border-radius:6px;padding:1px 5px" title="Fuera de los lugares permitidos">📍 fuera · ' + _paFmtDist(r.zona.distM || 0) + '</span>' : '')
             + (_gpsBaja ? ' <span style="font-size:10px;font-weight:700;color:#B45309;background:rgba(180,83,9,.12);border-radius:6px;padding:1px 5px" title="GPS impreciso: revisar dónde marcó">±' + (_accM != null ? (_accM >= 1000 ? (Math.round(_accM/100)/10) + ' km' : _accM + ' m') : '?') + '</span>' : '');
         html += '<button onclick="paVerMarcacion(\''+r._id+'\')" '
           +'style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 12px;cursor:pointer;text-align:left;color:var(--text);font-family:inherit">'
@@ -8077,6 +8292,7 @@ function paImprimirAP(apId) {
     'DESCUENTO_DIA_SEPTIMO':  7,
     'DESCUENTO_DIA_TARDANZA': 7,
     'FALTA_INJUSTIFICADA':    9,
+    'MARCACION_FUERA_ZONA':   5,
     'GOCE_VACACIONES':       12,
     'INCAPACIDAD':           13,
     'GENERICA':               9
@@ -10066,6 +10282,10 @@ function paAdminConfig(content) {
     +'<button onclick="paGuardarFeriados()" style="width:100%;padding:10px;background:var(--surface);color:var(--text);border:1.5px solid var(--border);border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;margin-top:8px;margin-bottom:20px">💾 Guardar feriados</button>'
 
     +'</div></div>'
+    // ── LUGARES PERMITIDOS (solo con llave) ───────────────────────
+    +'<button onclick="paLugaresAbrir()" style="width:100%;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;margin-bottom:14px;background:rgba(180,35,24,.07);border:2px solid rgba(180,35,24,.3);border-radius:14px;cursor:pointer;font-family:inherit;color:var(--text)">'
+    +'<span style="font-size:13px;font-weight:800">📍 Lugares permitidos de registro</span>'
+    +'<span style="font-size:11px;color:var(--muted)">'+((PA.lugares||[]).length)+' lugares · '+({apagado:'apagado',prueba:'prueba',activo:'activo'})[PA.zonaModo||'apagado']+' · 🔑</span></button>'
     // ── 5. DATOS SISTEMA ──────────────────────────────────────────
     +'<div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border)">📋 Datos del sistema</div>'
     +'<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border)"><span style="color:#7d8590;font-size:13px">Centros de costo</span><span style="color:#2ea043;font-size:13px">'+PA.centros.length+' cargados ✓</span></div>'
@@ -12495,7 +12715,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-I';
+var PA_VERSION = 'v2026-12-04-J';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -13239,6 +13459,7 @@ window.addEventListener('DOMContentLoaded', function() {
         marc:  { titulo:'Marcaciones incompletas', icono:'🕘', items:[] },
         aus:   { titulo:'Ausencias sin resolver', icono:'❓', items:[] },
         notif: { titulo:'Solicitudes de empleados sin resolver', icono:'📨', items:[] },
+        zona:  { titulo:'Marcaciones fuera de zona por decidir', icono:'📍', items:[] },
         aut:   { titulo:'Pendientes de autorización de ' + NOMBRE_LLAVE, icono:'🔑', items:[] }
       };
       var AUT = r[7] || { sol:[], aj:[] };
@@ -13255,6 +13476,11 @@ window.addEventListener('DOMContentLoaded', function() {
           det:'Ajuste de horas ' + (+x.horas > 0 ? '+' : '') + (+x.horas || 0).toFixed(2) + ' h · ' + (x.causa || '') + ' · creado por ' + (x.creadoPor || '') });
       });
       NT.forEach(function(n){
+        if (n.tipo === 'FUERA_ZONA') {
+          cats.zona.items.push({ id:n._id, empId:n.empleadoId, emp:n.empleadoNombre || _nomEmp(n.empleadoId), fecha:n.fecha || '',
+            det:(n.tipoMarca || '') + ' ' + (n.hora || '') + ' · a ' + _paFmtDist(n.distM || 0) + ' de ' + (n.lugar || '') + ' · ' + (n.justificacion ? '💬 ' + n.justificacion : 'sin justificación') });
+          return;
+        }
         cats.notif.items.push({ id:n._id, empId:n.empleadoId, emp:n.empleadoNombre || _nomEmp(n.empleadoId), fecha:n.fecha || '',
           det:(n.concepto || n.tipo || 'Solicitud') + (n.descripcion ? ' · ' + n.descripcion : '') });
       });
@@ -13466,6 +13692,8 @@ window.addEventListener('DOMContentLoaded', function() {
                          + _btn('Validar', "_paPcValidar('" + _q(it.clave) + "')");
       case 'aut':   return _btn('Abrir autorizaciones', "_paPcAbrir(function(){paVerAutorizaciones()})", '#8957e5');
       case 'notif': return _btn('Marcar resuelta', "_paPcResolverNotif('" + _q(it.id) + "')", V);
+      case 'zona':  return _btn('Aprobar (con permiso)', "paZonaDecidir('" + _q(it.id) + "',true)", V)
+                         + _btn('Rechazar → AP', "paZonaDecidir('" + _q(it.id) + "',false)", R);
       case 'aus':   return _btn('Generar falta', "_paPcAbrir(function(){paAccionPersonalFalta('" + _q(it.empId) + "','" + _q(it.emp) + "','" + _q(it.cargo) + "','" + _q(it.fecha) + "')})", R)
                          + _btn('Agregar marcación', "_paPcAbrir(function(){paAgregarMarcacion('" + _q(it.empId) + "','" + _q(it.emp) + "','" + _q(it.fecha) + "')})", A)
                          + _btn('Justificar', "_paPcValidar('" + _q(it.clave) + "')");
@@ -13479,7 +13707,7 @@ window.addEventListener('DOMContentLoaded', function() {
     var ov = document.createElement('div');
     ov.id = 'paPrecierreOv';
     ov.style.cssText = 'position:fixed;inset:0;z-index:8500;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:10px';
-    var orden = ['aut','he','inc','vac','canje','comp','notif','ap','marc','aus'];
+    var orden = ['aut','zona','he','inc','vac','canje','comp','notif','ap','marc','aus'];
     var h = '<div style="background:var(--surface);color:var(--text);border-radius:14px;width:min(900px,100%);max-height:94vh;display:flex;flex-direction:column;overflow:hidden">'
       + '<div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
       + '<div style="flex:1;min-width:180px"><div style="font-weight:800;font-size:15px">Pendientes de gestión — todas las fechas</div>'
@@ -13781,7 +14009,7 @@ window.addEventListener('DOMContentLoaded', function() {
           ? '<div style="background:rgba(227,179,65,.10);border:1.5px solid rgba(227,179,65,.45);border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:12px">🔓 Reabierta por '
             + esc(cq.reabiertoPor || '') + ' — ' + esc(cq.motivoReapertura || '') + '</div>' : '';
         if (res.total) {
-          var resumen = ['aut','he','inc','vac','canje','comp','notif','ap','marc','aus'].filter(function(k){ return res.cats[k].items.length; })
+          var resumen = ['aut','zona','he','inc','vac','canje','comp','notif','ap','marc','aus'].filter(function(k){ return res.cats[k].items.length; })
             .map(function(k){ return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12.5px"><span>'
               + res.cats[k].icono + ' ' + res.cats[k].titulo + '</span><b style="color:#f85149">' + res.cats[k].items.length + '</b></div>'; }).join('');
           rc.innerHTML = reab + '<div style="border:1.5px solid rgba(248,81,73,.45);background:rgba(248,81,73,.06);border-radius:12px;padding:14px">'
