@@ -2240,8 +2240,11 @@ function _paSelloMarcar(campo) {
   if (_PA_SELLO_T) return;
   _PA_SELLO_T = setTimeout(function(){
     _PA_SELLO_T = null;
-    var u = {}, t = Date.now(); Object.keys(_PA_SELLO_PEND).forEach(function(k){ u[k] = t; }); _PA_SELLO_PEND = {};
-    paDb.collection('paConfig').doc('sellos_' + PA.empresa).set(u, { merge: true }).catch(function(){});
+    var u = {}, t = Date.now(), campos = Object.keys(_PA_SELLO_PEND); campos.forEach(function(k){ u[k] = t; }); _PA_SELLO_PEND = {};
+    var ref = paDb.collection('paConfig').doc('sellos_' + PA.empresa);
+    ref.get({ source: 'server' }).then(function(d){ return d.exists ? (d.data() || {}) : {}; }, function(){ return null; }).then(function(Sserv){
+      return ref.set(u, { merge: true }).then(function(){ if (Sserv) _paSelloPropio(campos, t, Sserv); });
+    }).catch(function(){});
   }, 400);
 }
 // ── (C-20) Sello por empleado y por lista ──────────────────────────
@@ -2273,9 +2276,30 @@ function _paSelloPorEscritura(col, ref, data, esDelete) {
     } else _paSelloMarcar('gm');
   }
 }
+var _PA_SELLOS_ULT = null;
 function _paSellos() {
   return _paMemo('paConfig', 'sellos|' + PA.empresa, 30000, function(){ return paDb.collection('paConfig').doc('sellos_' + PA.empresa).get(); })
-    .then(function(d){ return d && d.exists ? (d.data() || {}) : {}; }).catch(function(){ return null; });
+    .then(function(d){ var S = d && d.exists ? (d.data() || {}) : {}; _PA_SELLOS_ULT = Object.assign({}, S); return S; }).catch(function(){ return null; });
+}
+// (C-22) Cuando ESTE teléfono hace el cambio, su copia ya lo tiene: no recargar todo.
+// Solo si nadie más cambió ese mismo sello desde la última lectura (se verifica con 1 lectura).
+function _paSelloPropio(campos, t, Sserv) {
+  try {
+    var ult = _PA_SELLOS_ULT; if (!ult) return;
+    var limpios = campos.filter(function(c){ return String(Sserv[c] || 0) === String(ult[c] || 0); });
+    if (!limpios.length) return;
+    var pre = 'pa_sl_' + PA.empresa + '_', preM = 'pa_mc_' + PA.empresa + '_';
+    Object.keys(localStorage).forEach(function(k){
+      if (k.indexOf(pre) !== 0 && k.indexOf(preM) !== 0) return;
+      var e = null; try { e = JSON.parse(localStorage.getItem(k) || 'null'); } catch(x) {}
+      if (!e || !e.c || limpios.indexOf(e.c) < 0) return;
+      var viejo = String(ult[e.c] || 0) + '|' + String(ult[e.x] || 0);
+      if (e.s !== viejo) return;
+      e.s = String(t) + '|' + String(ult[e.x] || 0);
+      localStorage.setItem(k, JSON.stringify(e));
+    });
+    limpios.forEach(function(c){ ult[c] = t; });
+  } catch(e) {}
 }
 var _PA_ENVOLT = /^(Q\.get|Query\.Q\.get|Q\.get\.|_paConSello|srv|getFn|_paSellos|_paMarcEmp|_paMarcEmpSrv|_pcMarcRango|_diaLeer|_paMemo|_pcCache|_paColCache|QP\.|DP\.|Promise|new Promise|anon|<anonymous>)/;
 function _paOrigen() {
@@ -2302,7 +2326,7 @@ function _paConSello(campo, clave, getFn, extraGlobal) {
     var sv = String(S[campo] || 0) + '|' + String(S[extraGlobal || 'g'] || 0);
     var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
     var srv = function(){ return getFn().then(function(sn){
-      try { if (!(sn.metadata && sn.metadata.fromCache)) localStorage.setItem(K, JSON.stringify({ s: sv, n: sn.size, t: Date.now() })); } catch(e) {}
+      try { if (!(sn.metadata && sn.metadata.fromCache)) localStorage.setItem(K, JSON.stringify({ s: sv, n: sn.size, t: Date.now(), c: campo, x: extraGlobal || 'g' })); } catch(e) {}
       return sn; }); };
     if (!loc || loc.s !== sv || (Date.now() - (loc.t || 0)) > 12 * 3600000) return srv();
     return getFn({ source: 'cache' }).then(function(sn){ return (sn.size === loc.n) ? sn : srv(); }, srv);
@@ -4002,6 +4026,7 @@ function _paMarcEmp(empId, desde, hasta) {
       var sv = String(S['m_' + empId] || 0) + '|' + String(S.gm || 0);
       var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
       if (!loc || loc.s !== sv || (Date.now() - (loc.t || 0)) > 24 * 3600000) loc = { s: sv, d: {}, t: Date.now() };
+      loc.c = 'm_' + empId; loc.x = 'gm';
       var dias = []; for (var f = desde; f <= tope; f = _paFechaMasDias(f, 1)) dias.push(f);
       var conocidos = dias.filter(function(f){ return loc.d[f] != null; });
       var pCache = !conocidos.length ? Promise.resolve([]) :
@@ -12470,7 +12495,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-G';
+var PA_VERSION = 'v2026-12-04-H';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
