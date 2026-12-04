@@ -931,7 +931,7 @@ try {
       function revisar(ref, data, esDelete){
         var col = String((ref && ref.path) || '').split('/')[0];
         if (col === 'paPins' && (!data || typeof data !== 'object' || Object.keys(data).some(function(k){ return !IGN[k] && !((k === 'deviceId' || k === 'credId') && data[k]) && !(k === 'requireUpdate' && data[k] === false); }))) sello();
-        if (COLS[col]) { marcar('c_' + col); marcar(data && typeof data === 'object' && data.empleadoId ? 'e_' + data.empleadoId : 'g'); }
+        if (COLS[col]) { marcar('c_' + col); marcar(data && typeof data === 'object' && data.empleadoId ? 'e_' + data.empleadoId : 'g_' + col); }
         if (col === 'paMarcaciones') {
           if (data && data.empleadoId && data.fecha) { if (data.fecha < ymd(0)) marcar('m_' + data.empleadoId); } else marcar('gm');
           if (data && data.fecha) borrarDia(data.fecha);
@@ -6641,7 +6641,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-GZ-C';
+var PA_VERSION = 'v2026-12-04-GZ-D';
 
 (function paAutoUpdate() {
   // Sin polling por timer — el chequeo se dispara al presionar el nombre del empleado

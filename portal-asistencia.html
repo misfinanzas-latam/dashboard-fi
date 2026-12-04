@@ -2256,9 +2256,9 @@ function _paSelloPorEscritura(col, ref, data, esDelete) {
     if (data && typeof data === 'object' && data.empleadoId) { _paSelloMarcar('e_' + data.empleadoId); return; }
     if (!esDelete && ref && typeof ref.get === 'function' && String(ref.path || '').indexOf(col + '/') === 0) {
       ref.get({ source: 'cache' }).then(function(d){
-        var e = d && d.exists && (d.data() || {}).empleadoId; _paSelloMarcar(e ? 'e_' + e : 'g');
-      }, function(){ _paSelloMarcar('g'); });
-    } else _paSelloMarcar('g');
+        var e = d && d.exists && (d.data() || {}).empleadoId; _paSelloMarcar(e ? 'e_' + e : 'g_' + col);
+      }, function(){ _paSelloMarcar('g_' + col); });
+    } else _paSelloMarcar('g_' + col);
     return;
   }
   if (col === 'paMarcaciones') {
@@ -2277,6 +2277,21 @@ function _paSellos() {
   return _paMemo('paConfig', 'sellos|' + PA.empresa, 30000, function(){ return paDb.collection('paConfig').doc('sellos_' + PA.empresa).get(); })
     .then(function(d){ return d && d.exists ? (d.data() || {}) : {}; }).catch(function(){ return null; });
 }
+var _PA_ENVOLT = /^(Q\.get|Query\.Q\.get|Q\.get\.|_paConSello|srv|getFn|_paSellos|_paMarcEmp|_paMarcEmpSrv|_pcMarcRango|_diaLeer|_paMemo|_pcCache|_paColCache|QP\.|DP\.|Promise|new Promise|anon|<anonymous>)/;
+function _paOrigen() {
+  try {
+    var st = (new Error()).stack || '', L = st.split('\n');
+    for (var i = 1; i < L.length; i++) {
+      var l = L[i]; if (!l || /firebasejs|gstatic|uso-monitor/.test(l)) continue;
+      var m = l.match(/at\s+(?:async\s+)?([^\s(]+)\s+\(/) || l.match(/^\s*([^\s@(]+)@/);
+      var n = m ? m[1].replace(/^(Object|Promise|Array|HTMLButtonElement|HTMLElement|Window)\./, '') : '';
+      if (!n || n === '_paOrigen' || _PA_ENVOLT.test(n)) continue;
+      return n;
+    }
+  } catch(e) {}
+  return null;
+}
+function _paConOrigen(og, fn) { var prev = window.__usoOrigen; if (og) window.__usoOrigen = og; try { return fn(); } finally { window.__usoOrigen = prev; } }
 function _paHashTxt(t) { var h = 5381; for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 // Consulta con sello: si el sello no cambió y la copia del teléfono tiene la misma
 // cantidad de registros que la última vez del servidor → 0 lecturas.
@@ -2305,19 +2320,21 @@ function _paConSello(campo, clave, getFn, extraGlobal) {
       return out;
     }
     Q.get = function(opts) {
-      var self = this, args = arguments;
+      var self = this, args = arguments, og = window.__usoOrigen || _paOrigen();
+      var pasa = function(){ return _paConOrigen(og, function(){ return orig.apply(self, args); }); };
       try {
-        if (opts && opts.source) return orig.apply(self, args);
-        if (typeof PA === 'undefined' || !PA.empresa || !paDb) return orig.apply(self, args);
+        if (opts && opts.source) return pasa();
+        if (typeof PA === 'undefined' || !PA.empresa || !paDb) return pasa();
         var cq = self._delegate && self._delegate._query;
         var col = cq && cq.path && cq.path.canonicalString();
-        if (!col || !_PA_COLS_SELLO[col] || cq.collectionGroup) return orig.apply(self, args);
+        if (!col || !_PA_COLS_SELLO[col] || cq.collectionGroup) return pasa();
         var fl = _filtros(cq.filters, []), emp = null;
         fl.forEach(function(x){ if (x[0] === 'empleadoId' && x[1] === '==') { try { emp = JSON.parse(x[2]).stringValue || null; } catch(e) {} } });
         var ob = (cq.explicitOrderBy || []).map(function(o){ return [o.field && o.field.canonicalString(), o.dir]; });
         var clave = col + '|' + JSON.stringify(fl) + '|' + (cq.limit == null ? '' : cq.limit) + '|' + JSON.stringify(ob);
-        return _paConSello(emp ? 'e_' + emp : 'c_' + col, clave, function(o){ return o ? orig.call(self, o) : orig.call(self); });
-      } catch(e) { return orig.apply(self, args); }
+        // c_<lista>: solo cambia con esa lista · e_<empleado>: cambia con ese empleado o con un borrado de esa lista
+        return _paConSello(emp ? 'e_' + emp : 'c_' + col, clave, function(o){ return _paConOrigen(og, function(){ return o ? orig.call(self, o) : orig.call(self); }); }, emp ? 'g_' + col : 'nada');
+      } catch(e) { return pasa(); }
     };
   } catch(e) {}
 })();
@@ -3977,10 +3994,11 @@ function _paMarcEmp(empId, desde, hasta) {
     var hoyM = paHoy(), ayerM = _paFechaMasDias(hoyM, -1);
     var tope = (hasta && hasta < ayerM) ? hasta : ayerM;
     if (typeof PA === 'undefined' || !PA.empresa || !desde || desde > tope) return _paMarcEmpSrv(empId, desde, hasta);
-    var K = 'pa_mc_' + PA.empresa + '_' + empId;
-    var pHoy = (!hasta || hasta >= hoyM) ? _paMarcEmpSrv(empId, hoyM, hasta) : Promise.resolve({ docs: [], size: 0, forEach: function(){} });
+    var K = 'pa_mc_' + PA.empresa + '_' + empId, og = window.__usoOrigen || _paOrigen();
+    var _srvO = function(a, b){ return _paConOrigen(og, function(){ return _paMarcEmpSrv(empId, a, b); }); };
+    var pHoy = (!hasta || hasta >= hoyM) ? _srvO(hoyM, hasta) : Promise.resolve({ docs: [], size: 0, forEach: function(){} });
     var pPas = _paSellos().then(function(S){
-      if (!S) return _paMarcEmpSrv(empId, desde, tope);
+      if (!S) return _srvO(desde, tope);
       var sv = String(S['m_' + empId] || 0) + '|' + String(S.gm || 0);
       var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
       if (!loc || loc.s !== sv || (Date.now() - (loc.t || 0)) > 24 * 3600000) loc = { s: sv, d: {}, t: Date.now() };
@@ -3996,7 +4014,7 @@ function _paMarcEmp(empId, desde, hasta) {
         var tramos = [], t = null;
         faltan.forEach(function(f){ if (t && _paFechaMasDias(t[1], 1) === f) t[1] = f; else { t = [f, f]; tramos.push(t); } });
         return Promise.all(tramos.map(function(tr){
-          return _paMarcEmpSrv(empId, tr[0], tr[1]).then(function(sn){
+          return _srvO(tr[0], tr[1]).then(function(sn){
             var g = {}; sn.forEach(function(d){ var f = (d.data() || {}).fecha; (g[f] = g[f] || []).push(d); });
             var srvOk = !(sn.metadata && sn.metadata.fromCache);
             for (var f = tr[0]; f <= tr[1]; f = _paFechaMasDias(f, 1)) { listos[f] = g[f] || []; if (srvOk) loc.d[f] = listos[f].length; }
@@ -8133,10 +8151,9 @@ function paGenerarAPsHistoricas() {
       // Traer solo marcaciones del período configurado
       // Solo filtrar por fecha — empresa se filtra client-side
       // (empresa + fecha + rango requiere índice compuesto en Firestore)
-      paDb.collection('paMarcaciones')
-        .where('fecha', '>=', _qGen.desde)
-        .where('fecha', '<=', _qGen.hasta)
-        .get(),
+      // (C-21) días cerrados desde su resumen (1 lectura por día)
+      (typeof window._pcMarcRango === 'function' ? window._pcMarcRango(PA.empresa, _qGen.desde, _qGen.hasta)
+        : paDb.collection('paMarcaciones').where('fecha', '>=', _qGen.desde).where('fecha', '<=', _qGen.hasta).get()),
       // APs existentes del período para no duplicar
       paDb.collection('paAccionesPersonal')
         .where('empresa', '==', PA.empresa)
@@ -12453,7 +12470,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-F';
+var PA_VERSION = 'v2026-12-04-G';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -13101,7 +13118,8 @@ window.addEventListener('DOMContentLoaded', function() {
   function _pcMarcRango(E, ini, hasta, S){
     var ayerX = _ymdMas(paHoy(), -1), dias = [];
     for (var f = ini; f <= hasta; f = _ymdMas(f, 1)) dias.push(f);
-    var fresco = function(f){ var c = _MC_DIA[f]; return !!c && c.e === E && (Date.now() - c.ts) < (f >= ayerX ? 3*60000 : 60*60000); };
+    var fresco = function(f){ var c = _MC_DIA[f]; return !!c && c.e === E && (Date.now() - c.ts) < (f > ayerX ? 3*60000 : f === ayerX ? 30*60000 : 120*60000); };
+    var og = window.__usoOrigen || _paOrigen();
     var faltan = dias.filter(function(f){ return !fresco(f); });
     var cerrados = faltan.filter(_diaCerrado);
     var p = !faltan.length ? Promise.resolve() : Promise.all(cerrados.map(function(f){ return _diaLeer(E, f); })).then(function(res){
@@ -13113,7 +13131,7 @@ window.addEventListener('DOMContentLoaded', function() {
       var tramos = [], t = null;
       sinRes.forEach(function(f){ if (t && _ymdMas(t[1], 1) === f) t[1] = f; else { t = [f, f]; tramos.push(t); } });
       return Promise.all(tramos.map(function(tr){
-        return paDb.collection('paMarcaciones').where('empresa','==',E).where('fecha','>=',tr[0]).where('fecha','<=',tr[1]).get(S || {}).then(function(sn){
+        return _paConOrigen(og, function(){ return paDb.collection('paMarcaciones').where('empresa','==',E).where('fecha','>=',tr[0]).where('fecha','<=',tr[1]).get(S || {}); }).then(function(sn){
           var by = {}; sn.forEach(function(d){ var x = d.data(); (by[x.fecha] = by[x.fecha] || []).push(d); });
           var delServidor = !(sn.metadata && sn.metadata.fromCache);
           for (var f = tr[0]; f <= tr[1]; f = _ymdMas(f, 1)) {
