@@ -3918,6 +3918,20 @@ function paAutoCompletarDiaAnterior(callback) {
   // Y una sola vez por día en cada teléfono (las demás entradas del día no vuelven a consultar).
   var _kDA = 'pa_diaant_' + emp.id;
   try { if (localStorage.getItem(_kDA) === hoy) { _cbOnce(); return; } } catch(e) {}
+  // (C-19) El cierre se hace en el corte de medianoche para todos. Si este teléfono aún no lo vio,
+  // lo hace ahora; solo si el corte falla se usa la revisión propia de abajo.
+  if (!PA._diaAntRespaldo) {
+    var _ayerX = _paFechaMasDias(hoy, -1);
+    Promise.resolve(typeof _paVerificarFaltasAutomaticas === 'function' ? _paVerificarFaltasAutomaticas() : null).then(function(){
+      PA._diaAntRunning = false;
+      if (PA._faltasCorteVisto === _ayerX) { try { localStorage.setItem(_kDA, hoy); } catch(e) {} callback(); return; }
+      PA._diaAntRespaldo = true; paAutoCompletarDiaAnterior(function(){ PA._diaAntRespaldo = false; callback(); });
+    }, function(){
+      PA._diaAntRunning = false;
+      PA._diaAntRespaldo = true; paAutoCompletarDiaAnterior(function(){ PA._diaAntRespaldo = false; callback(); });
+    });
+    return;
+  }
   var _dowHoy = new Date(hoy + 'T12:00:00').getDay();
   var _diaAntDesde = _paFechaHaceNDias(_dowHoy === 1 ? 2 : 1);
   var _diaAntHasta = _paFechaHaceNDias(1);
@@ -5747,15 +5761,17 @@ function _paFechaMasDias(f, n) {
 }
 
 function _paVerificarFaltasAutomaticas() {
-  if (!paDb || !PA.empresa) return;
+  if (!paDb || !PA.empresa) return Promise.resolve();
   var ayer = _paFechaMasDias(paHoy(), -1);
   // Este dispositivo ya vio el corte de ayer → no gastar ni una lectura
-  if (PA._faltasCorteVisto === ayer) return;
+  if (PA._faltasCorteVisto === ayer) return Promise.resolve();
+  if (PA._cortePromesa) return PA._cortePromesa;   // ya se está haciendo en este teléfono
   var cfgRef = paDb.collection('paConfig').doc(PA.empresa);
   var previo = null;
 
   // Reclamo atómico: solo el primer dispositivo procesa los días pendientes.
-  paDb.runTransaction(function(tx) {
+  // (C-19) En el mismo corte se cierran los días con entrada y sin salida de TODOS los empleados.
+  var _cadena = paDb.runTransaction(function(tx) {
     return tx.get(cfgRef).then(function(cfgDoc) {
       var cfg = cfgDoc.exists ? cfgDoc.data() : {};
       previo = cfg.ultimaVerifFaltas || null;
@@ -5769,8 +5785,10 @@ function _paVerificarFaltasAutomaticas() {
       return dias;
     });
   }).then(function(dias) {
-    PA._faltasCorteVisto = ayer;
-    if (!dias.length) return;
+    if (!dias.length) { PA._faltasCorteVisto = ayer; return; }
+    var _empsListos = (PA.empleados && PA.empleados.length) ? Promise.resolve()
+      : new Promise(function(r){ try { paLoadEmpleados(function(){ r(); }); } catch(e) { r(); } });
+    return _empsListos.then(function(){
     // Datos que no dependen del día: se leen UNA vez, del servidor
     // (nunca de la copia local), y sin tope de cantidad.
     var S = { source: 'server' };
@@ -5795,6 +5813,7 @@ function _paVerificarFaltasAutomaticas() {
         return p.then(function(){ return _paFaltasDelDia(fecha, incs, comps, vacs, activoFresco); });
       }, Promise.resolve());
     });
+    }).then(function(){ PA._faltasCorteVisto = ayer; });
   }).catch(function(e) {
     console.warn('[FaltasAuto]', e.message);
     // Si falló la revisión después de reclamarla, se devuelve el reclamo
@@ -5805,6 +5824,32 @@ function _paVerificarFaltasAutomaticas() {
         if (d.exists && d.data().ultimaVerifFaltas === ayer) tx.set(cfgRef, { ultimaVerifFaltas: previo || '' }, { merge: true });
       });
     }).catch(function(){});
+  });
+  PA._cortePromesa = _cadena.then(function(){ PA._cortePromesa = null; }, function(){ PA._cortePromesa = null; });
+  return PA._cortePromesa;
+}
+
+function _paCerrarDiaAbierto(emp, fecha, marcs) {
+  return new Promise(function(resolve){
+    try {
+      var _diaFecha = new Date(fecha + 'T12:00:00').getDay();
+      var _horDia   = _horarioDeEmp(emp, _diaFecha);
+      var _eSalida  = (_horDia && _horDia.horaSalida) ? _horDia.horaSalida
+                    : (_horDia && _horDia.sabadoSalida && _diaFecha === 6) ? _horDia.sabadoSalida : null;
+      if (!_eSalida) return resolve(false);   // sin horario → no auto-cerrar
+      var _cParts = _eSalida.split(':');
+      var tsSalida = Date.UTC(+fecha.slice(0,4), +fecha.slice(5,7)-1, +fecha.slice(8,10), parseInt(_cParts[0],10)+6, parseInt(_cParts[1]||'0',10), 0);
+      paAutoCompletarAlmuerzo(marcs, fecha, emp, function() {
+        paDb.collection('paMarcaciones').add({
+          empresa: PA.empresa, empleadoId: emp.id, empleadoNombre: emp.nombre, cargo: emp.cargo || '',
+          tipo: 'salida', fecha: fecha, ts: tsSalida, fotoRef: null, ubicacion: null, centroId: '', centroNombre: '',
+          observacion: 'Auto-cierre (corte de medianoche): día sin registro de salida. Cerrado a horario normal sin horas extra.',
+          minutosRetraso: 0, estadoPuntualidad: 'auto', esFeriado: false, esFinDeSemana: false,
+          folio: 'AUTO-SALIDA-' + fecha + '-' + emp.id.slice(0,4).toUpperCase() + '-' + Date.now().toString(36).slice(-4).toUpperCase(),
+          autoCerrado: true, sinHorasExtra: true, corte: 'medianoche'
+        }).then(function(){ resolve(true); }).catch(function(e){ console.warn('[CierreMedianoche]', e && e.message); resolve(false); });
+      });
+    } catch(e) { console.warn('[CierreMedianoche]', e && e.message); resolve(false); }
   });
 }
 
@@ -5857,7 +5902,23 @@ function _paFaltasDelDia(fecha, incs, comps, vacs, activoFresco) {
       }));
       generadas++;
     });
+    // (C-19) Cierre automático a medianoche: entrada sin salida → salida a su hora normal, sin horas extra
+    var porEmp = {}, cierres = 0;
+    res[0].forEach(function(d){
+      var r = d.data(); r.id = d.id;
+      if (r.ts && typeof r.ts === 'object' && r.ts.toMillis) r.ts = r.ts.toMillis();
+      (porEmp[r.empleadoId] = porEmp[r.empleadoId] || []).push(r);
+    });
+    Object.keys(porEmp).forEach(function(eid){
+      var ms = porEmp[eid];
+      if (!ms.some(function(m){ return m.tipo === 'entrada'; })) return;
+      if (ms.some(function(m){ return m.tipo === 'salida'; })) return;
+      var emp = (PA.empleados || []).find(function(e){ return e.id === eid; });
+      if (!emp) return;
+      escrituras.push(_paCerrarDiaAbierto(emp, fecha, ms).then(function(ok){ if (ok) cierres++; }));
+    });
     return Promise.all(escrituras).then(function(){
+      if (cierres > 0) console.log('[CierreMedianoche] ' + cierres + ' día(s) cerrado(s) para ' + fecha);
       if (generadas > 0) {
         console.log('[FaltasAuto] ' + generadas + ' falta(s) generada(s) para ' + fecha);
         if (typeof _paCargarPendientesGlobal === 'function') _paCargarPendientesGlobal();
@@ -12264,7 +12325,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-D';
+var PA_VERSION = 'v2026-12-04-E';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
