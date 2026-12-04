@@ -2232,16 +2232,95 @@ function _paMemo(col, key, ttl, fn) {
 // (C-16) Sello de cambios: paConfig/sellos_<empresa> guarda cuándo cambió por última vez
 // la lista de empleados/PIN. Al abrir el portal se lee ese único registro; si no cambió,
 // la lista sale de la copia que Firebase ya guarda en el teléfono (0 lecturas).
-var _PA_PINS_IGNORAR = { lastSeen:1, lastVersion:1, empleadoId:1, empresa:1, avisosPA:1 };
-var _PA_SELLO_PEND = {};
-function _paSelloMarcar(col) {
-  if (_PA_SELLO_PEND[col] || typeof PA === 'undefined' || !PA.empresa || !paDb) return;
-  _PA_SELLO_PEND[col] = setTimeout(function(){
-    delete _PA_SELLO_PEND[col];
-    var u = {}; u[col] = Date.now();
+var _PA_PINS_IGNORAR = { lastSeen:1, lastVersion:1, empleadoId:1, empresa:1, avisosPA:1, otpUsed:1, deviceOrigin:1, deviceVinculado:1, relinkCambioDominio:1, deviceIdAnterior:1 };
+var _PA_SELLO_PEND = {}, _PA_SELLO_T = null;
+function _paSelloMarcar(campo) {
+  if (typeof PA === 'undefined' || !PA.empresa || !paDb || !campo) return;
+  _PA_SELLO_PEND[campo] = 1;
+  if (_PA_SELLO_T) return;
+  _PA_SELLO_T = setTimeout(function(){
+    _PA_SELLO_T = null;
+    var u = {}, t = Date.now(); Object.keys(_PA_SELLO_PEND).forEach(function(k){ u[k] = t; }); _PA_SELLO_PEND = {};
     paDb.collection('paConfig').doc('sellos_' + PA.empresa).set(u, { merge: true }).catch(function(){});
   }, 400);
 }
+// ── (C-20) Sello por empleado y por lista ──────────────────────────
+// Cada cambio en horas extra, canjes, incapacidades, vacaciones o acciones de
+// personal marca en el sello: c_<lista> (cambió la lista) y e_<empleado>
+// (cambió algo de ese empleado). Las marcaciones de días pasados marcan m_<empleado>.
+// Las consultas leen la copia del teléfono mientras su sello no cambie.
+var _PA_COLS_SELLO = { paHorasExtra:1, paCanjes:1, paIncapacidades:1, paVacaciones:1, paAccionesPersonal:1 };
+function _paSelloPorEscritura(col, ref, data, esDelete) {
+  if (_PA_COLS_SELLO[col]) {
+    _paSelloMarcar('c_' + col);
+    if (data && typeof data === 'object' && data.empleadoId) { _paSelloMarcar('e_' + data.empleadoId); return; }
+    if (!esDelete && ref && typeof ref.get === 'function' && String(ref.path || '').indexOf(col + '/') === 0) {
+      ref.get({ source: 'cache' }).then(function(d){
+        var e = d && d.exists && (d.data() || {}).empleadoId; _paSelloMarcar(e ? 'e_' + e : 'g');
+      }, function(){ _paSelloMarcar('g'); });
+    } else _paSelloMarcar('g');
+    return;
+  }
+  if (col === 'paMarcaciones') {
+    var hoyS = paHoy();
+    if (data && typeof data === 'object' && data.fecha && data.empleadoId) { if (data.fecha < hoyS) _paSelloMarcar('m_' + data.empleadoId); return; }
+    if (!esDelete && ref && typeof ref.get === 'function' && String(ref.path || '').indexOf('paMarcaciones/') === 0) {
+      ref.get({ source: 'cache' }).then(function(d){
+        var x = d && d.exists ? (d.data() || {}) : null;
+        if (x && x.empleadoId && x.fecha) { if (x.fecha < hoyS) _paSelloMarcar('m_' + x.empleadoId); }
+        else _paSelloMarcar('gm');
+      }, function(){ _paSelloMarcar('gm'); });
+    } else _paSelloMarcar('gm');
+  }
+}
+function _paSellos() {
+  return _paMemo('paConfig', 'sellos|' + PA.empresa, 30000, function(){ return paDb.collection('paConfig').doc('sellos_' + PA.empresa).get(); })
+    .then(function(d){ return d && d.exists ? (d.data() || {}) : {}; }).catch(function(){ return null; });
+}
+function _paHashTxt(t) { var h = 5381; for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+// Consulta con sello: si el sello no cambió y la copia del teléfono tiene la misma
+// cantidad de registros que la última vez del servidor → 0 lecturas.
+function _paConSello(campo, clave, getFn, extraGlobal) {
+  var K = 'pa_sl_' + PA.empresa + '_' + _paHashTxt(clave);
+  return _paSellos().then(function(S){
+    if (!S) return getFn();
+    var sv = String(S[campo] || 0) + '|' + String(S[extraGlobal || 'g'] || 0);
+    var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
+    var srv = function(){ return getFn().then(function(sn){
+      try { if (!(sn.metadata && sn.metadata.fromCache)) localStorage.setItem(K, JSON.stringify({ s: sv, n: sn.size, t: Date.now() })); } catch(e) {}
+      return sn; }); };
+    if (!loc || loc.s !== sv || (Date.now() - (loc.t || 0)) > 12 * 3600000) return srv();
+    return getFn({ source: 'cache' }).then(function(sn){ return (sn.size === loc.n) ? sn : srv(); }, srv);
+  });
+}
+// Todas las consultas de esas 5 listas pasan por el sello (salvo las que piden servidor explícito)
+(function(){
+  try {
+    var Q = firebase.firestore.Query.prototype, orig = Q.get;
+    function _filtros(fs, out) {
+      (fs || []).forEach(function(f){
+        if (f && f.filters) _filtros(f.filters, out);
+        else if (f && f.field) out.push([f.field.canonicalString(), f.op, JSON.stringify(f.value)]);
+      });
+      return out;
+    }
+    Q.get = function(opts) {
+      var self = this, args = arguments;
+      try {
+        if (opts && opts.source) return orig.apply(self, args);
+        if (typeof PA === 'undefined' || !PA.empresa || !paDb) return orig.apply(self, args);
+        var cq = self._delegate && self._delegate._query;
+        var col = cq && cq.path && cq.path.canonicalString();
+        if (!col || !_PA_COLS_SELLO[col] || cq.collectionGroup) return orig.apply(self, args);
+        var fl = _filtros(cq.filters, []), emp = null;
+        fl.forEach(function(x){ if (x[0] === 'empleadoId' && x[1] === '==') { try { emp = JSON.parse(x[2]).stringValue || null; } catch(e) {} } });
+        var ob = (cq.explicitOrderBy || []).map(function(o){ return [o.field && o.field.canonicalString(), o.dir]; });
+        var clave = col + '|' + JSON.stringify(fl) + '|' + (cq.limit == null ? '' : cq.limit) + '|' + JSON.stringify(ob);
+        return _paConSello(emp ? 'e_' + emp : 'c_' + col, clave, function(o){ return o ? orig.call(self, o) : orig.call(self); });
+      } catch(e) { return orig.apply(self, args); }
+    };
+  } catch(e) {}
+})();
 function _paPinsCargar() {
   var E = PA.empresa, K = 'pa_pins_sello_' + E;
   var qry = paDb.collection('paPins').where('empresa','==',E).limit(300);
@@ -2262,10 +2341,16 @@ function _paPinsCargar() {
     }).catch(function(){ return _servidor(sello); });
   }).catch(function(){ return qry.get(); });
 }
+var _PA_ES_DELETE = false;
 function _paMemoInvalidar(ref, data) {
   try {
     var col = String((ref && ref.path) || '').split('/')[0]; if (!col) return;
-    if (col === 'paPins' && (!data || typeof data !== 'object' || Object.keys(data).some(function(k){ return !_PA_PINS_IGNORAR[k]; }))) _paSelloMarcar('paPins');
+    if (col === 'paPins' && (!data || typeof data !== 'object' || Object.keys(data).some(function(k){
+          if (_PA_PINS_IGNORAR[k]) return false;
+          if ((k === 'deviceId' || k === 'credId') && data[k]) return false;   // vincular su propio teléfono / biometría: no afecta a otros
+          if (k === 'requireUpdate' && data[k] === false) return false;
+          return true; }))) _paSelloMarcar('paPins');
+    _paSelloPorEscritura(col, ref, data, _PA_ES_DELETE);
     Object.keys(_PA_MEMO).forEach(function(k){ if (k.split('|')[0] === col) delete _PA_MEMO[k]; });
     if (col === 'paCanjes' && typeof PA !== 'undefined') PA._compCache = null;
   } catch(e) {}
@@ -2275,7 +2360,7 @@ function _paMemoInvalidar(ref, data) {
     var F = firebase.firestore;
     function env(clase, m, usaArg){
       var o = clase && clase.prototype && clase.prototype[m]; if (typeof o !== 'function') return;
-      clase.prototype[m] = function(a, b){ _paMemoInvalidar(usaArg ? a : this, usaArg ? b : a); return o.apply(this, arguments); };
+      clase.prototype[m] = function(a, b){ _PA_ES_DELETE = (m === 'delete'); try { _paMemoInvalidar(usaArg ? a : this, usaArg ? b : a); } finally { _PA_ES_DELETE = false; } return o.apply(this, arguments); };
     }
     ['set','update','delete'].forEach(function(m){ env(F.DocumentReference, m, false); env(F.WriteBatch, m, true); env(F.Transaction, m, true); });
     env(F.CollectionReference, 'add', false);
@@ -3888,6 +3973,48 @@ function paAutoCompletarAlmuerzo(marcacionesHoy, fecha, empData, callback) {
 // (empleadoId + fecha); si el índice no existe en Firebase, no falla: lee las
 // marcaciones del empleado y filtra las fechas aquí (como antes).
 function _paMarcEmp(empId, desde, hasta) {
+  try {
+    var hoyM = paHoy(), ayerM = _paFechaMasDias(hoyM, -1);
+    var tope = (hasta && hasta < ayerM) ? hasta : ayerM;
+    if (typeof PA === 'undefined' || !PA.empresa || !desde || desde > tope) return _paMarcEmpSrv(empId, desde, hasta);
+    var K = 'pa_mc_' + PA.empresa + '_' + empId;
+    var pHoy = (!hasta || hasta >= hoyM) ? _paMarcEmpSrv(empId, hoyM, hasta) : Promise.resolve({ docs: [], size: 0, forEach: function(){} });
+    var pPas = _paSellos().then(function(S){
+      if (!S) return _paMarcEmpSrv(empId, desde, tope);
+      var sv = String(S['m_' + empId] || 0) + '|' + String(S.gm || 0);
+      var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
+      if (!loc || loc.s !== sv || (Date.now() - (loc.t || 0)) > 24 * 3600000) loc = { s: sv, d: {}, t: Date.now() };
+      var dias = []; for (var f = desde; f <= tope; f = _paFechaMasDias(f, 1)) dias.push(f);
+      var conocidos = dias.filter(function(f){ return loc.d[f] != null; });
+      var pCache = !conocidos.length ? Promise.resolve([]) :
+        paDb.collection('paMarcaciones').where('empleadoId','==',empId).where('fecha','>=',conocidos[0]).where('fecha','<=',conocidos[conocidos.length-1])
+          .get({ source: 'cache' }).then(function(sn){ return sn.docs; }, function(){ return []; });
+      return pCache.then(function(cd){
+        var by = {}; cd.forEach(function(d){ var f = (d.data() || {}).fecha; (by[f] = by[f] || []).push(d); });
+        var listos = {}, faltan = [];
+        dias.forEach(function(f){ if (loc.d[f] != null && (by[f] || []).length === loc.d[f]) listos[f] = by[f] || []; else faltan.push(f); });
+        var tramos = [], t = null;
+        faltan.forEach(function(f){ if (t && _paFechaMasDias(t[1], 1) === f) t[1] = f; else { t = [f, f]; tramos.push(t); } });
+        return Promise.all(tramos.map(function(tr){
+          return _paMarcEmpSrv(empId, tr[0], tr[1]).then(function(sn){
+            var g = {}; sn.forEach(function(d){ var f = (d.data() || {}).fecha; (g[f] = g[f] || []).push(d); });
+            var srvOk = !(sn.metadata && sn.metadata.fromCache);
+            for (var f = tr[0]; f <= tr[1]; f = _paFechaMasDias(f, 1)) { listos[f] = g[f] || []; if (srvOk) loc.d[f] = listos[f].length; }
+          });
+        })).then(function(){
+          try { Object.keys(loc.d).forEach(function(f){ if (f < _paFechaMasDias(hoyM, -60)) delete loc.d[f]; }); localStorage.setItem(K, JSON.stringify(loc)); } catch(e) {}
+          var docs = []; dias.forEach(function(f){ (listos[f] || []).forEach(function(d){ docs.push(d); }); });
+          return docs;
+        });
+      });
+    });
+    return Promise.all([pPas, pHoy]).then(function(r){
+      var docs = (Array.isArray(r[0]) ? r[0] : (r[0].docs || [])).concat(r[1].docs || []);
+      return { docs: docs, size: docs.length, empty: !docs.length, forEach: function(fn){ docs.forEach(fn); } };
+    });
+  } catch(e) { return _paMarcEmpSrv(empId, desde, hasta); }
+}
+function _paMarcEmpSrv(empId, desde, hasta) {
   var q = paDb.collection('paMarcaciones').where('empleadoId','==',empId).where('fecha','>=',desde);
   if (hasta) q = q.where('fecha','<=',hasta);
   return q.get().catch(function(e){
@@ -7731,6 +7858,7 @@ function paEliminarMarcacion(marcId) {
   }
   paConfirm('¿Eliminar este registro? ' + nom + ' — Esta acción no se puede deshacer.', function() {
   if (m && m.fecha && window._paDiaResumenBorrar) window._paDiaResumenBorrar(m.fecha);
+  if (m && m.empleadoId) _paSelloMarcar('m_' + m.empleadoId); else _paSelloMarcar('gm');
   paDb.collection('paMarcaciones').doc(marcId).delete()
     .then(function() {
       delete PA._marcacionesDetalle[marcId];
@@ -12325,7 +12453,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-E';
+var PA_VERSION = 'v2026-12-04-F';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -13047,10 +13175,10 @@ window.addEventListener('DOMContentLoaded', function() {
       return Promise.all([
         paDb.collection('paHorasExtra').where('empresa','==',E).where('estado','==','pendiente').get(S),
         _pcMarcRango(E, ini, hasta, S),
-        _pcCache('inc', E, 5*60000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',E).get(S); }),
-        _pcCache('vac', E, 5*60000, function(){ return paDb.collection('paVacaciones').where('empresa','==',E).get(S); }),
-        _pcCache('cj',  E, 5*60000, function(){ return paDb.collection('paCanjes').where('empresa','==',E).get(S); }),
-        _pcCache('ap',  E, 5*60000, function(){ return paDb.collection('paAccionesPersonal').where('empresa','==',E).get(S); }),
+        _pcCache('inc', E, 5*60000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',E).get()  /* (C-20) sello: copia del teléfono si la lista no cambió */; }),
+        _pcCache('vac', E, 5*60000, function(){ return paDb.collection('paVacaciones').where('empresa','==',E).get()  /* (C-20) sello: copia del teléfono si la lista no cambió */; }),
+        _pcCache('cj',  E, 5*60000, function(){ return paDb.collection('paCanjes').where('empresa','==',E).get()  /* (C-20) sello: copia del teléfono si la lista no cambió */; }),
+        _pcCache('ap',  E, 5*60000, function(){ return paDb.collection('paAccionesPersonal').where('empresa','==',E).get()  /* (C-20) sello: copia del teléfono si la lista no cambió */; }),
         paDb.collection('paNotificaciones').where('empresa','==',E).where('estado','==','pendiente').get(S).catch(function(){ return { forEach:function(){} }; }),
         (typeof _paCargarAutorizaciones === 'function' ? _paCargarAutorizaciones() : Promise.resolve({ sol:[], aj:[] })).catch(function(){ return { sol:[], aj:[] }; })
       ]);
@@ -14135,6 +14263,7 @@ function _paSolicitarCambioMarc(sol) {
 
 function _paAplicarCambioMarc(id, s) {
   if (s && s.fecha && window._paDiaResumenBorrar) window._paDiaResumenBorrar(s.fecha);
+  if (s && s.empleadoId) _paSelloMarcar('m_' + s.empleadoId); else _paSelloMarcar('gm');
   if (s && s.datos && s.datos.fecha && s.datos.fecha !== s.fecha && window._paDiaResumenBorrar) window._paDiaResumenBorrar(s.datos.fecha);
   var sello = { _autorizadoPor: _paNombreLlave(), _autorizadoTs: Date.now(), _solicitadoPor: s.solicitadoPor || '' };
   var p;
