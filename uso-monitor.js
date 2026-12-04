@@ -63,7 +63,7 @@
         var l = lines[i];
         if (!l || l.indexOf('uso-monitor') >= 0 || l.indexOf('Error') === 0) continue;
         if (/firebasejs|gstatic|firebase-/.test(l)) continue;
-        if (/<computed>|\bat\s+[DQ]P\.|^\s*[DQ]P\./.test(l)) continue;   // envoltorios propios de la página
+        if (/<computed>|\bat\s+[DQ]P\.|^\s*[DQ]P\.|\bat\s+(Q\.get|_paConOrigen|_paConSello|pasa|srv|getFn|_srvO)\b/.test(l)) continue;   // envoltorios propios de la página
         var m = l.match(/at\s+(?:async\s+)?([^\s(]+)\s+\(/) || l.match(/^\s*([^\s@(]+)@/);
         var ln = l.match(/:(\d+):\d+\)?\s*$/);
         var nombre = m ? m[1] : 'anon';

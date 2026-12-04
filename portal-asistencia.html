@@ -1053,7 +1053,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:#141414!import
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
-<script src="uso-monitor.js?v=7"></script>
+<script src="uso-monitor.js?v=8"></script>
 <script>
 // ── Importar datos del teléfono traídos desde la dirección anterior (#mig=…) ──
 // (wvillanuevau.github.io → misfinanzas-latam.github.io, nov-2026). El vínculo del
@@ -2301,7 +2301,7 @@ function _paSelloPropio(campos, t, Sserv) {
     limpios.forEach(function(c){ ult[c] = t; });
   } catch(e) {}
 }
-var _PA_ENVOLT = /^(Q\.get|Query\.Q\.get|Q\.get\.|_paConSello|srv|getFn|_paSellos|_paMarcEmp|_paMarcEmpSrv|_pcMarcRango|_diaLeer|_paMemo|_pcCache|_paColCache|QP\.|DP\.|Promise|new Promise|anon|<anonymous>)/;
+var _PA_ENVOLT = /^(Q\.get|Query\.Q\.get|Q\.get\.|_paConSello|_paConOrigen|pasa|srv|getFn|_paSellos|_paMarcEmp|_paMarcEmpSrv|_pcMarcRango|_diaLeer|_paMemo|_pcCache|_paColCache|QP\.|DP\.|Promise|new Promise|anon|<anonymous>)/;
 function _paOrigen() {
   try {
     var st = (new Error()).stack || '', L = st.split('\n');
@@ -12495,7 +12495,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-H';
+var PA_VERSION = 'v2026-12-04-I';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
