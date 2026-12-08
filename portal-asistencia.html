@@ -594,6 +594,248 @@ input,select,textarea,button{font-family:inherit}
 /* foco visible en amarillo, como Mis Finanzas */
 input:focus,select:focus,textarea:focus{outline:none;border-color:#141414!important;box-shadow:0 0 0 3px rgba(255,230,0,.55)!important}
 </style>
+<style id="lookMF112">
+/* ══ Look v1.12 (estilo "Mis Finanzas" 2026-12) ══════════════════════
+   Fondo cálido con brillo amarillo, tarjetas blancas redondeadas con
+   sombra suave, encabezados claros tipo vidrio, la acción principal en
+   degradado amarillo→ámbar y los íconos en cuadros de color.
+   Entrada (verde) y salida (rojo) conservan su color. */
+:root{
+  --bg:#F6F5EE;--surface:#FFFFFF;--surface2:#F1F0E9;--border:#E8E6DC;
+  --text:#141414;--muted:#6B6A63;
+  --g1:#FFE600;--g2:#FFB300;--gk:#141414;
+  --mf-sh:0 1px 2px rgba(0,0,0,.05),0 10px 24px rgba(0,0,0,.07);
+  --mf-sh-lg:0 14px 30px rgba(255,179,0,.30),0 2px 6px rgba(0,0,0,.08);
+  --radius:18px;
+}
+html,body{background:#F6F5EE}
+body{background:radial-gradient(110% 55% at 85% -12%,rgba(255,214,0,.22),transparent 62%),#F6F5EE fixed}
+.screen,#scLanding,#scAdmin{background:transparent!important}
+#scAdmin{background:radial-gradient(110% 40% at 85% -10%,rgba(255,214,0,.20),transparent 60%),#F6F5EE!important}
+/* ── Encabezados: claros, tipo vidrio ── */
+.portal-header{background:rgba(246,245,238,.82)!important;backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);
+  box-shadow:0 1px 0 rgba(0,0,0,.05)!important;border:0!important;padding:12px 16px!important;position:sticky;top:0;z-index:5}
+.portal-header,.portal-header .header-title{color:#141414!important}
+.portal-header .header-title{font-weight:800!important;font-size:17px!important;letter-spacing:-.2px}
+.portal-header img{border-radius:12px!important;box-shadow:var(--mf-sh)}
+.header-back{width:42px;height:42px;border-radius:50%!important;background:#fff!important;color:#141414!important;
+  box-shadow:var(--mf-sh)!important;display:grid;place-items:center;font-size:18px!important;padding:0!important;flex:none}
+.header-badge{background:#fff!important;border:0!important;color:#141414!important;font-weight:700;box-shadow:var(--mf-sh);padding:5px 12px!important}
+.portal-header [style*="rgba(255,255,255"]{color:#141414!important;background:#fff!important;border-color:transparent!important;box-shadow:var(--mf-sh)}
+.portal-header [style*="color:var(--muted)"]{color:#6B6A63!important}
+.conn-indicator{background:#fff!important;border:0!important;color:#141414!important;box-shadow:var(--mf-sh)}
+/* ── Inicio ── */
+.landing-logo{border:0!important;box-shadow:0 0 0 10px rgba(255,255,255,.7),0 18px 40px rgba(204,0,0,.16),0 2px 8px rgba(0,0,0,.06)!important}
+.landing-title{font-weight:800!important;letter-spacing:-.8px!important;font-size:30px!important}
+.landing-btn{background:linear-gradient(135deg,var(--g1),var(--g2))!important;color:var(--gk)!important;border:0!important;border-radius:18px!important;
+  min-height:64px;font-size:19px!important;font-weight:800!important;box-shadow:var(--mf-sh-lg)!important}
+.landing-btn.secondary{background:#fff!important;box-shadow:var(--mf-sh)!important}
+.landing-features{gap:12px!important}
+.feat-card{background:#fff!important;border:0!important;border-radius:20px!important;box-shadow:var(--mf-sh)!important;padding:16px 10px!important}
+.feat-icon{width:54px;height:54px;margin:0 auto 10px!important;border-radius:16px;display:grid;place-items:center;font-size:26px!important;
+  background:linear-gradient(135deg,#38BDF8,#0EA5E9);box-shadow:0 8px 16px rgba(14,165,233,.28)}
+.feat-card:nth-child(2) .feat-icon{background:linear-gradient(135deg,#A78BFA,#7C3AED);box-shadow:0 8px 16px rgba(124,58,237,.28)}
+.feat-card:nth-child(3) .feat-icon{background:linear-gradient(135deg,#FCD34D,#F59E0B);box-shadow:0 8px 16px rgba(245,158,11,.30)}
+.feat-card:nth-child(4) .feat-icon{background:linear-gradient(135deg,#6EE7B7,#10B981);box-shadow:0 8px 16px rgba(16,185,129,.28)}
+.feat-label{color:#141414!important;font-weight:700!important;font-size:13px!important}
+/* ── Lista de empleados ── */
+.emp-search{background:#fff!important;border:0!important;border-radius:16px!important;box-shadow:var(--mf-sh)!important;height:52px}
+.emp-list{gap:10px!important}
+.emp-item{background:#fff!important;border:0!important;border-radius:20px!important;box-shadow:var(--mf-sh)!important;padding:12px 14px!important}
+.emp-avatar{background:linear-gradient(135deg,var(--g1),var(--g2))!important;color:var(--gk)!important;border:0!important;border-radius:15px!important;font-weight:800!important;box-shadow:0 6px 14px rgba(255,179,0,.30)!important}
+/* ── PIN ── */
+.pin-key{background:#EFEEE7!important;border:0!important;box-shadow:none!important;border-radius:50%!important;font-weight:700!important}
+.pin-key:active{background:#E3E1D8!important}
+.pin-dot{border:2px solid #141414!important}.pin-dot.filled{background:#141414!important}
+/* ── Panel del empleado ── */
+.dash-status{background:linear-gradient(140deg,var(--g1),var(--g2))!important;color:var(--gk)!important;border:0!important;border-radius:22px!important;
+  box-shadow:var(--mf-sh-lg)!important;position:relative;overflow:hidden}
+.dash-status::after{content:"";position:absolute;right:-60px;top:-70px;width:200px;height:200px;border-radius:50%;background:rgba(255,255,255,.18);pointer-events:none}
+.dash-status>*{position:relative;z-index:1}
+.dash-status .dash-status-label,.dash-status .step-label{color:rgba(20,20,20,.75)!important}
+.dash-status .step-time{color:#141414!important;font-weight:800!important}
+.dash-status .step-dot{background:rgba(255,255,255,.4)!important;border:0!important}
+.section-title{color:#6B6A63!important;letter-spacing:.4px!important}
+.action-btn{background:#fff!important;border:0!important;border-radius:20px!important;box-shadow:var(--mf-sh)!important;color:#141414!important}
+.action-btn .action-sub{color:#6B6A63!important}
+.action-icon{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;font-size:22px!important;
+  background:linear-gradient(135deg,#38BDF8,#0EA5E9);box-shadow:0 6px 14px rgba(14,165,233,.25)}
+.action-btn.green .action-icon{background:linear-gradient(135deg,#A78BFA,#7C3AED);box-shadow:0 6px 14px rgba(124,58,237,.25)}
+#btnMarcarEntrada .action-icon{background:linear-gradient(135deg,#4ADE80,#16A34A);box-shadow:0 6px 14px rgba(22,163,74,.30)}
+#btnMarcarSalida .action-icon{background:linear-gradient(135deg,#F87171,#DC2626);box-shadow:0 6px 14px rgba(220,38,38,.28)}
+#btnMarcarEntrada{box-shadow:0 0 0 2px rgba(22,163,74,.35),var(--mf-sh)!important}
+.action-arrow{width:32px;height:32px;border-radius:50%;background:#F1F0E9;display:grid;place-items:center;color:#141414!important}
+.big-btn{border-radius:18px!important;font-weight:800!important;min-height:56px}
+.big-btn:not(.outline):not(.blue):not(.red):not(.green){background:linear-gradient(135deg,var(--g1),var(--g2))!important;color:var(--gk)!important;box-shadow:var(--mf-sh-lg)!important;border:0!important}
+.big-btn.outline{background:#fff!important;border:0!important;box-shadow:var(--mf-sh)!important}
+/* ── Tarjetas generales ── */
+.card,.pa-card,.stat-card,.hist-item,.report-row,.loc-card,.dash-card{background:#fff!important;border:0!important;border-radius:20px!important;box-shadow:var(--mf-sh)!important}
+.stat-val{font-weight:800!important;letter-spacing:-.5px}
+/* ── Pestañas de administración: barra de píldoras ── */
+.tab-bar{background:#fff!important;border:0!important;border-radius:18px!important;box-shadow:var(--mf-sh)!important;margin:10px 12px 0!important;
+  padding:5px!important;width:auto!important;gap:4px;position:sticky;top:66px;z-index:4}
+.tab-btn{border:0!important;border-radius:13px!important;color:#6B6A63!important;padding:7px 10px!important;position:relative;min-width:64px}
+.tab-btn.active{background:linear-gradient(135deg,var(--g1),var(--g2))!important;color:var(--gk)!important;box-shadow:0 4px 10px rgba(255,179,0,.35)}
+.tab-btn .tl{font-size:11px!important;font-weight:700!important}
+/* ── Campos ── */
+input,select,textarea{border-radius:14px!important}
+input:focus,select:focus,textarea:focus{border-color:var(--g2)!important;box-shadow:0 0 0 4px rgba(255,179,0,.20)!important}
+/* ── Aviso ── */
+/* ── Panel de administración (v1.12): vidrio + barra de menú inferior ── */
+#paAdminPanel{--surface:rgba(255,255,255,.72);--surface2:rgba(255,255,255,.55);--border:rgba(255,255,255,.75);--text:#141414;--muted:#6B6A63}
+#paAdminPanel [style*="background:var(--surface)"],#paAdminPanel .stat-card,#paAdminPanel .card{backdrop-filter:saturate(1.5) blur(16px);-webkit-backdrop-filter:saturate(1.5) blur(16px);
+  box-shadow:0 1px 1px rgba(255,255,255,.8) inset,0 10px 30px rgba(60,50,0,.08)!important;border-color:rgba(255,255,255,.8)!important;border-radius:22px!important}
+#paAdminPanel .section-title{font-size:13px!important;text-transform:none!important;letter-spacing:0!important;color:#141414!important;font-weight:800!important;margin:18px 2px 10px!important}
+.pa-top{position:absolute;top:0;left:0;right:0;height:76px;display:flex;align-items:center;gap:10px;padding:10px 14px;z-index:3}
+.pa-who{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.85);
+  border-radius:999px;padding:5px 16px 5px 5px;box-shadow:0 10px 26px rgba(60,50,0,.10);min-width:0}
+.pa-av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px;color:#141414;background:linear-gradient(135deg,#FFE600,#FFB300);box-shadow:0 6px 14px rgba(255,179,0,.4);flex:none}
+.pa-who b{display:block;font-size:15px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pa-who small{display:block;font-size:11px;color:#6B6A63;white-space:nowrap}
+.pa-rbtn{width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:0 10px 26px rgba(60,50,0,.10);display:grid;place-items:center;cursor:pointer;color:#141414;flex:none}
+.pa-rbtn svg{width:22px;height:22px}
+.pa-nav{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));height:74px;z-index:3;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;padding:6px;
+  background:rgba(255,255,255,.66);backdrop-filter:saturate(1.6) blur(20px);-webkit-backdrop-filter:saturate(1.6) blur(20px);border:1px solid rgba(255,255,255,.85);border-radius:28px;
+  box-shadow:0 18px 40px rgba(60,50,0,.16),0 1px 0 rgba(255,255,255,.9) inset}
+.pa-nav button{position:relative;border:0;background:none;border-radius:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font:700 10.5px 'Hanken Grotesk',system-ui,sans-serif;color:#8A887F;cursor:pointer;padding:0;min-width:0;transition:background .2s,color .2s,box-shadow .2s}
+.pa-nav button svg{width:24px;height:24px;stroke:currentColor;transition:transform .2s}
+.pa-nav button.on{color:#141414;background:rgba(255,255,255,.95);box-shadow:0 6px 16px rgba(255,179,0,.30),0 0 0 1.5px rgba(255,200,0,.55) inset}
+.pa-nav button.on svg{stroke:#D98E00;transform:translateY(-1px)}
+.pa-nav button ._tabBadge{position:absolute!important;top:4px!important;left:calc(50% + 6px)!important;margin:0!important}
+.pa-top,.pa-nav{transition:opacity .45s ease,transform .45s cubic-bezier(.2,.8,.2,1),background-color .45s ease,box-shadow .45s ease,backdrop-filter .45s ease}
+#paAdminPanel.pa-idle .pa-nav{opacity:.55;transform:translateY(6px) scale(.97);background:rgba(255,255,255,.38);box-shadow:0 8px 20px rgba(60,50,0,.08)}
+#paAdminPanel.pa-idle .pa-who,#paAdminPanel.pa-idle .pa-rbtn{background:rgba(255,255,255,.40);box-shadow:none}
+#paAdminPanel.pa-idle .pa-top{opacity:.7}
+#paAdminPanel.pa-scrolled .pa-top{background:rgba(246,245,238,.55);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.pa-nav:hover,.pa-nav:focus-within{opacity:1!important;transform:none!important}
+.pa-nav button:active{transform:scale(.92)}
+@keyframes paEntra{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#paAdminContent.pa-anim>*{animation:paEntra .38s cubic-bezier(.2,.8,.2,1) both}
+#paAdminContent.pa-anim>*:nth-child(2){animation-delay:.04s}#paAdminContent.pa-anim>*:nth-child(3){animation-delay:.08s}
+#paAdminContent.pa-anim>*:nth-child(4){animation-delay:.12s}#paAdminContent.pa-anim>*:nth-child(n+5){animation-delay:.16s}
+@media(prefers-reduced-motion:reduce){.pa-top,.pa-nav{transition:none}#paAdminContent.pa-anim>*{animation:none}}
+body:has(#paAdminPanel) #versionBadge{display:none!important}
+.pa-hero{position:relative;overflow:hidden;border-radius:26px;padding:18px 18px 14px;color:#141414;background:linear-gradient(140deg,#FFE600,#FFB300);
+  box-shadow:0 18px 36px rgba(255,179,0,.32),0 2px 6px rgba(0,0,0,.06)}
+.pa-hero::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.18)}
+.pa-hero::before{content:"";position:absolute;right:50px;bottom:-90px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.12)}
+.pa-hero>*{position:relative;z-index:1}
+.pa-hero>small:first-child{display:block;padding-right:96px}
+.pa-hero small{font-size:13px;color:rgba(20,20,20,.72);font-weight:600}
+.pa-hero .big{font-size:46px;font-weight:800;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.pa-hero .big span{font-size:22px;color:rgba(20,20,20,.6);font-weight:700}
+.pa-ring{position:absolute;right:16px;top:14px;width:86px;height:86px}
+.pa-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.pa-tiles div{background:rgba(255,255,255,.28);border:1px solid rgba(255,255,255,.35);border-radius:16px;padding:8px 10px;backdrop-filter:blur(4px)}
+.pa-tiles span{display:block;font-size:12px;color:rgba(20,20,20,.72);font-weight:600}
+.pa-tiles b{display:block;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+#paToast{background:#141414!important;color:#F6F5EE!important;border:0!important;border-radius:14px!important;box-shadow:0 10px 30px rgba(0,0,0,.25)!important}
+</style>
+<style id="lookVidrio">
+/* ══ v2026-12-08-C · Más transparencia + barra "Liquid Glass" (estilo iPhone) ══
+   Las barras (encabezado, menú inferior) son vidrio real: desenfocan y saturan lo
+   que pasa por debajo, con brillo en el borde y una "lente" que se desliza al
+   cambiar de pestaña. Las tarjetas son blancas translúcidas sobre un fondo con
+   manchas de color (sin desenfoque en listas largas: rinde bien en celulares sencillos).
+   Entrada (verde) y salida (rojo) conservan su color. */
+:root{--glass:rgba(255,255,255,.56);--glass2:rgba(255,255,255,.36);--glass-b:rgba(255,255,255,.78);
+  --glass-sh:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.35),0 10px 28px rgba(70,55,0,.09),0 1px 3px rgba(70,55,0,.05)}
+body{background:
+  radial-gradient(60% 38% at 92% -4%,rgba(255,214,0,.42),transparent 70%),
+  radial-gradient(55% 34% at -8% 38%,rgba(255,150,180,.26),transparent 70%),
+  radial-gradient(60% 40% at 108% 72%,rgba(110,195,255,.28),transparent 70%),
+  radial-gradient(50% 30% at 20% 108%,rgba(120,230,190,.22),transparent 70%),#F6F5EE fixed!important}
+#scAdmin{background:transparent!important}
+/* Tarjetas translúcidas (portal del empleado y listas) */
+.card,.pa-card,.stat-card,.hist-item,.report-row,.loc-card,.dash-card,.feat-card,.emp-item,.action-btn,.emp-search,.big-btn.outline,.landing-btn.secondary{
+  background:var(--glass)!important;box-shadow:var(--glass-sh)!important;border:1px solid var(--glass-b)!important}
+#btnMarcarEntrada{box-shadow:0 0 0 2px rgba(22,163,74,.35),var(--glass-sh)!important}
+.action-arrow{background:rgba(255,255,255,.6)!important;box-shadow:inset 0 1px 0 #fff}
+.pin-key{background:rgba(255,255,255,.5)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 4px 12px rgba(70,55,0,.06)!important;border:1px solid rgba(255,255,255,.7)!important}
+.pin-key:active{background:rgba(255,255,255,.85)!important}
+input,select,textarea{background-color:rgba(255,255,255,.62)!important;border:1px solid rgba(255,255,255,.85)!important}
+input:focus,select:focus,textarea:focus{border-color:var(--g2)!important}
+/* Vidrio líquido: barras y botones redondos */
+.portal-header,.tab-bar,.pa-who,.pa-rbtn,.pa-nav,.header-back,.header-badge,.conn-indicator{
+  background:linear-gradient(180deg,rgba(255,255,255,.50),rgba(255,255,255,.24))!important;
+  -webkit-backdrop-filter:blur(14px) saturate(190%) brightness(1.04);backdrop-filter:blur(14px) saturate(190%) brightness(1.04);
+  border:1px solid rgba(255,255,255,.62)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.30),inset 1px 0 0 rgba(255,255,255,.35),inset -1px 0 0 rgba(255,255,255,.35),0 12px 30px rgba(60,45,0,.12),0 2px 6px rgba(60,45,0,.05)!important}
+.portal-header{border-width:0 0 1px!important;border-radius:0 0 22px 22px!important}
+.pa-nav,.pa-who{overflow:hidden}
+.pa-nav::before,.pa-who::before,.portal-header::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background:radial-gradient(120% 90% at 18% -30%,rgba(255,255,255,.75),transparent 46%),radial-gradient(70% 70% at 108% 130%,rgba(255,255,255,.40),transparent 60%)}
+.pa-who{position:relative}
+.pa-who>*,.portal-header>*{position:relative;z-index:1}
+/* Menú inferior: cápsula flotante con lente deslizante */
+.pa-nav{height:72px;border-radius:36px!important;padding:6px!important;transition:height .38s cubic-bezier(.2,.8,.2,1),left .38s cubic-bezier(.2,.8,.2,1),right .38s cubic-bezier(.2,.8,.2,1),opacity .45s,transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .45s}
+.pa-lens{position:absolute;z-index:0;top:6px;bottom:6px;left:6px;width:calc((100% - 12px) / 6);border-radius:30px;pointer-events:none;
+  background:radial-gradient(120% 110% at 50% 0%,rgba(255,255,255,.92),rgba(255,255,255,.42) 58%,rgba(255,236,170,.30));
+  box-shadow:inset 0 1px 1px #fff,inset 0 -3px 6px rgba(255,179,0,.20),0 0 0 1px rgba(255,255,255,.75),0 6px 18px rgba(255,165,0,.26);
+  -webkit-backdrop-filter:blur(3px) saturate(220%) contrast(1.08);backdrop-filter:blur(3px) saturate(220%) contrast(1.08);
+  transform:translateX(calc(var(--i,0) * 100%));transition:transform .6s cubic-bezier(.34,1.4,.48,1),border-radius .38s}
+.pa-nav.mov .pa-lens{animation:paLens .6s cubic-bezier(.34,1.4,.48,1)}
+@keyframes paLens{0%{scale:1 1}30%{scale:1.22 .84}65%{scale:.95 1.05}100%{scale:1 1}}
+.pa-nav button{z-index:1;background:none!important;box-shadow:none!important;color:#6F6D64}
+.pa-nav button.on{color:#141414}
+.pa-nav button.on svg{stroke:#D98E00;transform:translateY(-1px) scale(1.06)}
+.pa-nav button span:not(._tabBadge){transition:opacity .25s,max-height .3s,margin .3s;max-height:16px;overflow:hidden}
+/* Se encoge al bajar en la lista y se agranda al subir o tocar (como en iPhone) */
+#paAdminPanel.pa-min .pa-nav{height:54px;left:34px;right:34px}
+#paAdminPanel.pa-min .pa-nav button span:not(._tabBadge){opacity:0;max-height:0;margin:-3px 0}
+#paAdminPanel.pa-min .pa-nav .pa-lens{border-radius:24px}
+#paAdminPanel.pa-idle .pa-nav{opacity:.78;transform:translateY(5px) scale(.97);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 6px 16px rgba(60,45,0,.07)!important}
+#paAdminPanel.pa-idle .pa-who,#paAdminPanel.pa-idle .pa-rbtn{opacity:.82}
+#paAdminPanel.pa-scrolled .pa-top{background:linear-gradient(180deg,rgba(246,245,238,.62),rgba(246,245,238,0));-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+/* Panel de administración: más transparente */
+#paAdminPanel{--surface:rgba(255,255,255,.52);--surface2:rgba(255,255,255,.34);--border:rgba(255,255,255,.7);
+  background:radial-gradient(62% 36% at 92% -2%,rgba(255,214,0,.46),transparent 70%),radial-gradient(55% 36% at -6% 48%,rgba(255,150,180,.28),transparent 70%),
+  radial-gradient(62% 40% at 106% 96%,rgba(110,195,255,.32),transparent 70%),radial-gradient(50% 30% at 18% 104%,rgba(120,230,190,.24),transparent 70%),#F6F5EE!important}
+#paAdminPanel [style*="background:var(--surface)"],#paAdminPanel .stat-card,#paAdminPanel .card{-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--glass-sh)!important}
+/* Tarjetas de gestión de empleados */
+.pa-ecard{position:relative;margin-bottom:12px;border-radius:24px;background:var(--glass);border:1px solid var(--glass-b);box-shadow:var(--glass-sh);overflow:hidden;
+  transition:transform .2s,box-shadow .25s}
+.pa-ecard.pend{box-shadow:0 0 0 2px rgba(239,68,68,.45),var(--glass-sh)}
+.pa-ecard.inact{opacity:.62}
+.pa-ehead{display:flex;align-items:flex-start;gap:12px;padding:14px 14px 10px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.pa-ehead:active{background:rgba(255,255,255,.25)}
+.pa-eav{width:46px;height:46px;flex:none;border-radius:16px;display:grid;place-items:center;font-weight:800;font-size:19px;color:#141414;
+  background:linear-gradient(135deg,#FFE600,#FFB300);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 14px rgba(255,179,0,.32)}
+.pa-ecard.inact .pa-eav{background:linear-gradient(135deg,#E5E4DC,#C9C7BD);box-shadow:none;color:#6B6A63}
+.pa-ebody{flex:1;min-width:0}
+.pa-enom{font-size:15.5px!important;font-weight:800!important;color:#141414!important;line-height:1.2;letter-spacing:-.1px}
+.pa-ecargo{font-size:12px;color:#6B6A63;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pa-echips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.pa-chip,.pa-echips>span{display:inline-flex!important;align-items:center;gap:3px;font-size:11px!important;font-weight:700!important;padding:4px 9px!important;border-radius:999px!important;
+  background:rgba(255,255,255,.6);color:#57564F;border:1px solid rgba(255,255,255,.8);white-space:nowrap;line-height:1.2}
+.pa-chip.ok{background:rgba(34,197,94,.14);color:#15803D;border-color:rgba(34,197,94,.22)}
+.pa-chip.warn{background:rgba(245,158,11,.16);color:#B45309;border-color:rgba(245,158,11,.25)}
+.pa-chip.red{background:rgba(239,68,68,.13);color:#DC2626;border-color:rgba(239,68,68,.22)}
+.pa-chip.solid{background:#EF4444;color:#fff;border-color:#EF4444}
+.pa-ever{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11px;color:#7A786F;font-weight:600}
+.pa-ever i{width:7px;height:7px;border-radius:50%;background:#B9B7AE;flex:none}
+.pa-ever.ok i{background:#22C55E;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
+.pa-ever.warn i{background:#F59E0B;box-shadow:0 0 0 3px rgba(245,158,11,.2)}
+.pa-ever.warn{color:#B45309}
+.pa-earr{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;color:#141414;background:rgba(255,255,255,.62);
+  box-shadow:inset 0 1px 0 #fff,0 3px 10px rgba(70,55,0,.08);transition:transform .3s cubic-bezier(.34,1.4,.48,1);margin-top:6px}
+.pa-earr svg{width:18px;height:18px}
+.pa-epend{position:absolute;top:8px;left:44px;z-index:2;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#EF4444;color:#fff;font-size:11px;font-weight:800;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff,0 4px 10px rgba(239,68,68,.45);animation:_pulseBadge 1.6s ease-in-out infinite}
+.pa-eacts{display:flex;flex-wrap:wrap;gap:6px;padding:4px 12px 12px}
+.pa-eacts::-webkit-scrollbar{display:none}
+.pa-eact{flex:none;border:1px solid rgba(255,255,255,.85);background:rgba(255,255,255,.55);color:#141414;border-radius:999px;padding:8px 12px;font:700 12px 'Hanken Grotesk',system-ui,sans-serif;
+  cursor:pointer;box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(70,55,0,.06);white-space:nowrap;transition:transform .15s,background .2s}
+.pa-eact:active{transform:scale(.95)}
+.pa-eact.blue{background:rgba(37,99,235,.10);color:#1D4ED8;border-color:rgba(37,99,235,.22)}
+.pa-eact.red{background:rgba(239,68,68,.10);color:#DC2626;border-color:rgba(239,68,68,.22)}
+.pa-eact.green{background:rgba(34,197,94,.12);color:#15803D;border-color:rgba(34,197,94,.25)}
+.pa-epanel{border-top:1px solid rgba(255,255,255,.7);background:rgba(255,255,255,.30)}
+@media(prefers-reduced-motion:reduce){.pa-lens,.pa-nav,.pa-earr{transition:none!important;animation:none!important}}
+</style>
+
 </head>
 <body>
 <noscript><div style="padding:40px;text-align:center;font-family:system-ui;background:#0d1117;color:#e6edf3;position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center"><h2 style="margin:0 0 12px">Portal de Asistencia FISDC</h2><p style="margin:0;color:#7d8590">Este portal requiere JavaScript.<br>Habilítalo en tu navegador para continuar.</p></div></noscript>
@@ -2234,19 +2476,76 @@ function _paMemo(col, key, ttl, fn) {
 // la lista de empleados/PIN. Al abrir el portal se lee ese único registro; si no cambió,
 // la lista sale de la copia que Firebase ya guarda en el teléfono (0 lecturas).
 var _PA_PINS_IGNORAR = { lastSeen:1, lastVersion:1, empleadoId:1, empresa:1, avisosPA:1, otpUsed:1, deviceOrigin:1, deviceVinculado:1, relinkCambioDominio:1, deviceIdAnterior:1 };
-var _PA_SELLO_PEND = {}, _PA_SELLO_T = null;
-function _paSelloMarcar(campo) {
+// (C-24) Bitácora de cambios en el sello: además de "cuándo cambió", el sello guarda
+// QUÉ registros cambiaron (x_<campo> = {H_<id>: hora}) y una cadena (xc_<campo> = {hora: hora anterior}).
+// Los demás teléfonos traen solo esos registros (1 lectura cada uno) en vez de recargar la lista.
+// Si la cadena tiene un hueco (cambio sin registro identificado, versión vieja, portal de gerentes)
+// se recarga la lista completa como antes (seguro).
+var _PA_SELLO_PEND = {}, _PA_SELLO_LOG = {}, _PA_SELLO_SIN = {}, _PA_SELLO_T = null;
+var _PA_COL_COD = { paHorasExtra:'H', paCanjes:'C', paIncapacidades:'I', paVacaciones:'V', paAccionesPersonal:'A', paPins:'P', paMarcaciones:'M' };
+var _PA_COD_COL = { H:'paHorasExtra', C:'paCanjes', I:'paIncapacidades', V:'paVacaciones', A:'paAccionesPersonal', P:'paPins', M:'paMarcaciones' };
+function _paLlaveDoc(ref) {
+  try {
+    var p = String((ref && ref.path) || '').split('/');
+    if (p.length !== 2 || !_PA_COL_COD[p[0]] || !/^[A-Za-z0-9_\-]{1,140}$/.test(p[1])) return null;
+    return _PA_COL_COD[p[0]] + '_' + p[1];
+  } catch(e) { return null; }
+}
+function _paSelloMarcar(campo, llave) {
   if (typeof PA === 'undefined' || !PA.empresa || !paDb || !campo) return;
   _PA_SELLO_PEND[campo] = 1;
+  if (llave) (_PA_SELLO_LOG[campo] = _PA_SELLO_LOG[campo] || {})[llave] = 1; else _PA_SELLO_SIN[campo] = 1;
   if (_PA_SELLO_T) return;
   _PA_SELLO_T = setTimeout(function(){
     _PA_SELLO_T = null;
-    var u = {}, t = Date.now(), campos = Object.keys(_PA_SELLO_PEND); campos.forEach(function(k){ u[k] = t; }); _PA_SELLO_PEND = {};
+    var u = {}, t = Date.now(), campos = Object.keys(_PA_SELLO_PEND), log = _PA_SELLO_LOG, sin = _PA_SELLO_SIN;
+    _PA_SELLO_PEND = {}; _PA_SELLO_LOG = {}; _PA_SELLO_SIN = {};
     var ref = paDb.collection('paConfig').doc('sellos_' + PA.empresa);
     ref.get({ source: 'server' }).then(function(d){ return d.exists ? (d.data() || {}) : {}; }, function(){ return null; }).then(function(Sserv){
+      var lim = t - 3 * 86400000, DEL = firebase.firestore.FieldValue.delete();
+      campos.forEach(function(k){
+        u[k] = t;
+        var x = {}, c = {}, viejo = (Sserv && Sserv['x_' + k]) || {}, cv = (Sserv && Sserv['xc_' + k]) || {};
+        Object.keys(viejo).forEach(function(kk){ if (!(+viejo[kk] > lim)) x[kk] = DEL; });   // podar lo de más de 3 días
+        Object.keys(cv).forEach(function(kk){ if (!(+kk > lim)) c[kk] = DEL; });
+        if (Sserv && !sin[k] && log[k]) {
+          Object.keys(log[k]).forEach(function(kk){ x[kk] = t; });
+          c[String(t)] = +(Sserv[k] || 0);   // eslabón: esta marca viene de la anterior
+        }
+        if (Object.keys(x).length) u['x_' + k] = x;
+        if (Object.keys(c).length) u['xc_' + k] = c;
+      });
       return ref.set(u, { merge: true }).then(function(){ if (Sserv) _paSelloPropio(campos, t, Sserv); });
     }).catch(function(){});
   }, 400);
+}
+// Registros que cambiaron después de 'desde' para un campo del sello; null = no se puede saber (recargar todo)
+function _paCambiosDesde(S, campo, desde) {
+  try {
+    var t = +S[campo] || 0, x = S['x_' + campo] || {}, xc = S['xc_' + campo] || {};
+    desde = +desde || 0;
+    if (!desde || !t || t <= desde) return null;
+    // La cadena desde la marca actual hasta 'desde' debe estar completa: ningún cambio sin anotar
+    var cur = t, pasos = 0;
+    while (cur > desde) { var prev = xc[String(cur)]; if (prev == null || ++pasos > 80) return null; cur = +prev; }
+    if (cur !== desde) return null;
+    var out = []; Object.keys(x).forEach(function(k){ if (+x[k] > desde) out.push(k); });
+    if (!out.length || out.length > 30) return null;
+    out._x = x;
+    return out;
+  } catch(e) { return null; }
+}
+// Trae del servidor solo esos registros (1 lectura cada uno); la copia del teléfono queda al día.
+// Si otra consulta ya trajo ese mismo cambio en esta sesión, no se vuelve a leer.
+var _PA_DELTA = {};
+function _paDeltaDocs(llaves) {
+  var xm = llaves._x || {};
+  return Promise.all(llaves.map(function(k){
+    var col = _PA_COD_COL[k.charAt(0)], id = k.slice(2), tk = k + '@' + (xm[k] || 0);
+    if (!col || !id) return Promise.resolve(null);
+    if (!_PA_DELTA[tk]) _PA_DELTA[tk] = paDb.collection(col).doc(id).get({ source: 'server' }).catch(function(e){ delete _PA_DELTA[tk]; throw e; });
+    return _PA_DELTA[tk];
+  }));
 }
 // ── (C-20) Sello por empleado y por lista ──────────────────────────
 // Cada cambio en horas extra, canjes, incapacidades, vacaciones o acciones de
@@ -2255,23 +2554,24 @@ function _paSelloMarcar(campo) {
 // Las consultas leen la copia del teléfono mientras su sello no cambie.
 var _PA_COLS_SELLO = { paHorasExtra:1, paCanjes:1, paIncapacidades:1, paVacaciones:1, paAccionesPersonal:1 };
 function _paSelloPorEscritura(col, ref, data, esDelete) {
+  var llave = _paLlaveDoc(ref);
   if (_PA_COLS_SELLO[col]) {
-    _paSelloMarcar('c_' + col);
-    if (data && typeof data === 'object' && data.empleadoId) { _paSelloMarcar('e_' + data.empleadoId); return; }
+    _paSelloMarcar('c_' + col, llave);
+    if (data && typeof data === 'object' && data.empleadoId) { _paSelloMarcar('e_' + data.empleadoId, llave); return; }
     if (!esDelete && ref && typeof ref.get === 'function' && String(ref.path || '').indexOf(col + '/') === 0) {
       ref.get({ source: 'cache' }).then(function(d){
-        var e = d && d.exists && (d.data() || {}).empleadoId; _paSelloMarcar(e ? 'e_' + e : 'g_' + col);
+        var e = d && d.exists && (d.data() || {}).empleadoId; if (e) _paSelloMarcar('e_' + e, llave); else _paSelloMarcar('g_' + col);
       }, function(){ _paSelloMarcar('g_' + col); });
     } else _paSelloMarcar('g_' + col);
     return;
   }
   if (col === 'paMarcaciones') {
     var hoyS = paHoy();
-    if (data && typeof data === 'object' && data.fecha && data.empleadoId) { if (data.fecha < hoyS) _paSelloMarcar('m_' + data.empleadoId); return; }
+    if (data && typeof data === 'object' && data.fecha && data.empleadoId) { if (data.fecha < hoyS) _paSelloMarcar('m_' + data.empleadoId, llave); return; }
     if (!esDelete && ref && typeof ref.get === 'function' && String(ref.path || '').indexOf('paMarcaciones/') === 0) {
       ref.get({ source: 'cache' }).then(function(d){
         var x = d && d.exists ? (d.data() || {}) : null;
-        if (x && x.empleadoId && x.fecha) { if (x.fecha < hoyS) _paSelloMarcar('m_' + x.empleadoId); }
+        if (x && x.empleadoId && x.fecha) { if (x.fecha < hoyS) _paSelloMarcar('m_' + x.empleadoId, llave); }
         else _paSelloMarcar('gm');
       }, function(){ _paSelloMarcar('gm'); });
     } else _paSelloMarcar('gm');
@@ -2297,6 +2597,7 @@ function _paSelloPropio(campos, t, Sserv) {
       var viejo = String(ult[e.c] || 0) + '|' + String(ult[e.x] || 0);
       if (e.s !== viejo) return;
       e.s = String(t) + '|' + String(ult[e.x] || 0);
+      e.ts = t;
       localStorage.setItem(k, JSON.stringify(e));
     });
     limpios.forEach(function(c){ ult[c] = t; });
@@ -2305,14 +2606,19 @@ function _paSelloPropio(campos, t, Sserv) {
 var _PA_ENVOLT = /^(Q\.get|Query\.Q\.get|Q\.get\.|_paConSello|_paConOrigen|pasa|srv|getFn|_paSellos|_paMarcEmp|_paMarcEmpSrv|_pcMarcRango|_diaLeer|_paMemo|_pcCache|_paColCache|QP\.|DP\.|Promise|new Promise|anon|<anonymous>)/;
 function _paOrigen() {
   try {
-    var st = (new Error()).stack || '', L = st.split('\n');
+    var st = (new Error()).stack || '', L = st.split('\n'), lin = null;
     for (var i = 1; i < L.length; i++) {
       var l = L[i]; if (!l || /firebasejs|gstatic|uso-monitor/.test(l)) continue;
       var m = l.match(/at\s+(?:async\s+)?([^\s(]+)\s+\(/) || l.match(/^\s*([^\s@(]+)@/);
       var n = m ? m[1].replace(/^(Object|Promise|Array|HTMLButtonElement|HTMLElement|Window)\./, '') : '';
-      if (!n || n === '_paOrigen' || _PA_ENVOLT.test(n)) continue;
+      if (!n || n === '_paOrigen' || _PA_ENVOLT.test(n)) {
+        // (C-24) sin nombre: anotar la línea del código para poder ubicarla
+        if (!lin) { var ml = l.match(/portal-asistencia\.html[^:]*:(\d+):/); if (ml && !/_paConOrigen|_paConSello|_paOrigen|Q\.get/.test(l)) lin = 'L' + ml[1]; }
+        continue;
+      }
       return n;
     }
+    if (lin) return lin;
   } catch(e) {}
   return null;
 }
@@ -2321,16 +2627,22 @@ function _paHashTxt(t) { var h = 5381; for (var i = 0; i < t.length; i++) h = ((
 // Consulta con sello: si el sello no cambió y la copia del teléfono tiene la misma
 // cantidad de registros que la última vez del servidor → 0 lecturas.
 function _paConSello(campo, clave, getFn, extraGlobal) {
-  var K = 'pa_sl_' + PA.empresa + '_' + _paHashTxt(clave);
+  var K = 'pa_sl_' + PA.empresa + '_' + _paHashTxt(clave), ext = extraGlobal || 'g';
   return _paSellos().then(function(S){
     if (!S) return getFn();
-    var sv = String(S[campo] || 0) + '|' + String(S[extraGlobal || 'g'] || 0);
+    var tC = +S[campo] || 0, tX = String(S[ext] || 0), sv = String(tC) + '|' + tX;
     var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
-    var srv = function(){ return getFn().then(function(sn){
-      try { if (!(sn.metadata && sn.metadata.fromCache)) localStorage.setItem(K, JSON.stringify({ s: sv, n: sn.size, t: Date.now(), c: campo, x: extraGlobal || 'g' })); } catch(e) {}
-      return sn; }); };
-    if (!loc || loc.s !== sv || (Date.now() - (loc.t || 0)) > 12 * 3600000) return srv();
-    return getFn({ source: 'cache' }).then(function(sn){ return (sn.size === loc.n) ? sn : srv(); }, srv);
+    var guardar = function(sn, t0){ try { localStorage.setItem(K, JSON.stringify({ s: sv, n: sn.size, t: t0, ts: tC, sx: tX, c: campo, x: ext })); } catch(e) {} };
+    var srv = function(){ return getFn().then(function(sn){ if (!(sn.metadata && sn.metadata.fromCache)) guardar(sn, Date.now()); return sn; }); };
+    if (!loc || (Date.now() - (loc.t || 0)) > 7 * 86400000) return srv();
+    if (loc.s === sv) return getFn({ source: 'cache' }).then(function(sn){ return (sn.size === loc.n) ? sn : srv(); }, srv);
+    // (C-24) Cambió el sello: si la bitácora dice qué registros cambiaron, traer solo esos
+    var llaves = (loc.sx === tX) ? _paCambiosDesde(S, campo, loc.ts) : null;
+    if (!llaves) return srv();
+    return getFn({ source: 'cache' }).then(function(sn0){
+      if (sn0.size !== loc.n) return srv();
+      return _paDeltaDocs(llaves).then(function(){ return getFn({ source: 'cache' }); }).then(function(sn){ guardar(sn, loc.t); return sn; });
+    }).catch(srv);
   });
 }
 // Todas las consultas de esas 5 listas pasan por el sello (salvo las que piden servidor explícito)
@@ -2368,18 +2680,29 @@ function _paPinsCargar() {
   var qry = paDb.collection('paPins').where('empresa','==',E).limit(300);
   function _servidor(sello) {
     return qry.get().then(function(snap){
-      try { if (sello && !(snap.metadata && snap.metadata.fromCache)) localStorage.setItem(K, JSON.stringify({ s: sello, n: snap.size })); } catch(e) {}
+      try { if (sello && !(snap.metadata && snap.metadata.fromCache)) localStorage.setItem(K, JSON.stringify({ s: sello, n: snap.size, ts: sello })); } catch(e) {}
       return snap;
     });
   }
-  return paDb.collection('paConfig').doc('sellos_' + E).get().then(function(d){
-    var sello = d.exists ? (d.data() || {}).paPins : null;
-    if (!sello) { sello = Date.now(); d.ref.set({ paPins: sello }, { merge: true }).catch(function(){}); return _servidor(sello); }
+  return _paSellos().then(function(S){
+    if (!S) return qry.get();
+    var sello = S.paPins || null;
+    if (!sello) { sello = Date.now(); paDb.collection('paConfig').doc('sellos_' + E).set({ paPins: sello }, { merge: true }).catch(function(){}); return _servidor(sello); }
     var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
-    if (!loc || loc.s !== sello) return _servidor(sello);
-    return qry.get({ source: 'cache' }).then(function(snap){
+    if (!loc) return _servidor(sello);
+    if (loc.s === sello) return qry.get({ source: 'cache' }).then(function(snap){
       if (!snap.size || snap.size !== loc.n) return _servidor(sello);
       return snap;
+    }).catch(function(){ return _servidor(sello); });
+    // (C-24) Cambió: traer solo los empleados que cambiaron
+    var llaves = _paCambiosDesde(S, 'paPins', loc.ts);
+    if (!llaves) return _servidor(sello);
+    return qry.get({ source: 'cache' }).then(function(snap0){
+      if (!snap0.size || snap0.size !== loc.n) return _servidor(sello);
+      return _paDeltaDocs(llaves).then(function(){ return qry.get({ source: 'cache' }); }).then(function(snap){
+        try { localStorage.setItem(K, JSON.stringify({ s: sello, n: snap.size, ts: sello })); } catch(e) {}
+        return snap;
+      });
     }).catch(function(){ return _servidor(sello); });
   }).catch(function(){ return qry.get(); });
 }
@@ -2387,11 +2710,12 @@ var _PA_ES_DELETE = false;
 function _paMemoInvalidar(ref, data) {
   try {
     var col = String((ref && ref.path) || '').split('/')[0]; if (!col) return;
+    if (col === 'paConfig' && /^paConfig\/(uso_|dia_)/.test(String(ref.path))) return;   // monitor y resúmenes: no tocan la memoria
     if (col === 'paPins' && (!data || typeof data !== 'object' || Object.keys(data).some(function(k){
           if (_PA_PINS_IGNORAR[k]) return false;
           if ((k === 'deviceId' || k === 'credId') && data[k]) return false;   // vincular su propio teléfono / biometría: no afecta a otros
           if (k === 'requireUpdate' && data[k] === false) return false;
-          return true; }))) _paSelloMarcar('paPins');
+          return true; }))) _paSelloMarcar('paPins', _paLlaveDoc(ref));
     _paSelloPorEscritura(col, ref, data, _PA_ES_DELETE);
     Object.keys(_PA_MEMO).forEach(function(k){ if (k.split('|')[0] === col) delete _PA_MEMO[k]; });
     if (col === 'paCanjes' && typeof PA !== 'undefined') PA._compCache = null;
@@ -2402,10 +2726,32 @@ function _paMemoInvalidar(ref, data) {
     var F = firebase.firestore;
     function env(clase, m, usaArg){
       var o = clase && clase.prototype && clase.prototype[m]; if (typeof o !== 'function') return;
-      clase.prototype[m] = function(a, b){ _PA_ES_DELETE = (m === 'delete'); try { _paMemoInvalidar(usaArg ? a : this, usaArg ? b : a); } finally { _PA_ES_DELETE = false; } return o.apply(this, arguments); };
+      clase.prototype[m] = function(a, b){
+        var self = this, args = arguments;
+        if (m === 'delete' && !usaArg) {
+          var col0 = String((self && self.path) || '').split('/')[0];
+          if (_PA_COLS_SELLO[col0] || col0 === 'paMarcaciones') {
+            // Antes de borrar: leer de la copia del teléfono de quién era (0 lecturas)
+            return self.get({ source: 'cache' }).then(function(d){ return d && d.exists ? (d.data() || null) : null; }, function(){ return null; })
+              .then(function(dat){ _PA_ES_DELETE = !dat; try { _paMemoInvalidar(self, dat || undefined); } finally { _PA_ES_DELETE = false; } return o.apply(self, args); });
+          }
+        }
+        _PA_ES_DELETE = (m === 'delete'); try { _paMemoInvalidar(usaArg ? a : this, usaArg ? b : a); } finally { _PA_ES_DELETE = false; } return o.apply(this, arguments);
+      };
     }
     ['set','update','delete'].forEach(function(m){ env(F.DocumentReference, m, false); env(F.WriteBatch, m, true); env(F.Transaction, m, true); });
-    env(F.CollectionReference, 'add', false);
+    // add: la memoria se limpia de una vez; el sello se marca al confirmarse la escritura,
+    // ya con el id del registro nuevo (para la bitácora de cambios)
+    (function(){
+      var oAdd = F.CollectionReference.prototype.add; if (typeof oAdd !== 'function') return;
+      F.CollectionReference.prototype.add = function(data){
+        var self = this;
+        try { var col = String(self.path || self.id || '').split('/')[0];
+          Object.keys(_PA_MEMO).forEach(function(k){ if (k.split('|')[0] === col) delete _PA_MEMO[k]; });
+          if (col === 'paCanjes' && typeof PA !== 'undefined') PA._compCache = null; } catch(e) {}
+        return oAdd.apply(self, arguments).then(function(ref){ try { _PA_ES_DELETE = false; _paMemoInvalidar(ref, data); } catch(e) {} return ref; });
+      };
+    })();
   } catch(e) {}
 })();
 
@@ -2547,9 +2893,9 @@ function paRenderEmpList(emps) {
       + '<div class="emp-avatar">'+initials+'</div>'
       + '<div><div class="emp-name">'+esc(e.nombre)+'</div>'
       + '<div class="emp-cargo">'+(e.cargo||'—')+(e.ruta?' · '+e.ruta:'')+'</div></div>'
-      + '<div style="color:var(--text);font-size:22px;padding:6px 14px;background:var(--surface2);border-radius:8px;min-width:44px;text-align:center;line-height:1">›</div>'
+      + '<div style="margin-left:auto;color:var(--text);font-size:22px;padding:6px 14px;background:var(--surface2);border-radius:12px;min-width:44px;text-align:center;line-height:1">›</div>'
       + '</div>';
-  });
+  }).join('');
 }
 
 function paFilterEmps(q) {
@@ -4026,9 +4372,21 @@ function _paMarcEmp(empId, desde, hasta) {
     var pHoy = (!hasta || hasta >= hoyM) ? _srvO(hoyM, hasta) : Promise.resolve({ docs: [], size: 0, forEach: function(){} });
     var pPas = _paSellos().then(function(S){
       if (!S) return _srvO(desde, tope);
-      var sv = String(S['m_' + empId] || 0) + '|' + String(S.gm || 0);
-      var loc = null; try { loc = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
-      if (!loc || loc.s !== sv || (Date.now() - (loc.t || 0)) > 24 * 3600000) loc = { s: sv, d: {}, t: Date.now() };
+      var tM = +S['m_' + empId] || 0, gmV = String(S.gm || 0), sv = String(tM) + '|' + gmV;
+      var loc0 = null; try { loc0 = JSON.parse(localStorage.getItem(K) || 'null'); } catch(e) {}
+      // (C-24) Si cambió algún día pasado, la bitácora dice cuál registro: se vuelve a leer solo ese día
+      var pLoc;
+      if (loc0 && loc0.s !== sv && loc0.ts && loc0.gm === gmV) {
+        var llavesM = _paCambiosDesde(S, 'm_' + empId, loc0.ts);
+        pLoc = !llavesM ? Promise.resolve(null) : _paDeltaDocs(llavesM).then(function(docs){
+          var ok = true;
+          docs.forEach(function(d){ if (d && d.exists) { var f = (d.data() || {}).fecha; if (f) delete loc0.d[f]; } else ok = false; });
+          if (!ok) return null;
+          loc0.s = sv; loc0.ts = tM; return loc0;
+        }).catch(function(){ return null; });
+      } else pLoc = Promise.resolve(loc0 && loc0.s === sv ? loc0 : null);
+      return pLoc.then(function(loc){
+      if (!loc || (Date.now() - (loc.t || 0)) > 7 * 86400000) loc = { s: sv, d: {}, t: Date.now(), ts: tM, gm: gmV };
       loc.c = 'm_' + empId; loc.x = 'gm';
       var dias = []; for (var f = desde; f <= tope; f = _paFechaMasDias(f, 1)) dias.push(f);
       var conocidos = dias.filter(function(f){ return loc.d[f] != null; });
@@ -4052,6 +4410,7 @@ function _paMarcEmp(empId, desde, hasta) {
           var docs = []; dias.forEach(function(f){ (listos[f] || []).forEach(function(d){ docs.push(d); }); });
           return docs;
         });
+      });
       });
     });
     return Promise.all([pPas, pHoy]).then(function(r){
@@ -6373,7 +6732,7 @@ function _paRenderTabBadges() {
       if (!existing) {
         existing = document.createElement('span');
         existing.className = '_tabBadge';
-        existing.style.cssText = 'position:absolute;top:2px;right:6px;background:#f85149;color:#fff;font-size:9px;font-weight:800;min-width:16px;height:16px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px;box-shadow:0 0 0 2px var(--surface);animation:_pulseBadge 1.6s ease-in-out infinite';
+        existing.style.cssText = 'position:relative;top:-1px;margin-left:5px;vertical-align:middle;background:#f85149;color:#fff;font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;padding:0 4px;box-shadow:0 0 0 2px var(--surface);animation:_pulseBadge 1.6s ease-in-out infinite';
         btn.style.position = 'relative';
         btn.appendChild(existing);
       }
@@ -6398,38 +6757,52 @@ function _paShowAdminPanel() {
 
   var panel = document.createElement('div');
   panel.id = 'paAdminPanel';
-  panel.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:var(--bg);z-index:200;font-family:\'Space Grotesk\',sans-serif';
+  panel.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:radial-gradient(70% 38% at 88% 0%,rgba(255,214,0,.38),transparent 70%),radial-gradient(60% 40% at 0% 55%,rgba(255,170,190,.22),transparent 70%),radial-gradient(70% 40% at 100% 100%,rgba(120,200,255,.22),transparent 70%),#F6F5EE;z-index:200;font-family:\'Hanken Grotesk\',system-ui,sans-serif';
 
+  var _IC = {"hoy": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4\"/></svg>", "emps": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75\"/></svg>", "reporte": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 3v18h18\"/><path d=\"M8 17v-5M13 17V8M18 17v-9\"/></svg>", "acciones": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><path d=\"M9 3v2h6V3M9 11h6M9 15h4\"/></svg>", "turnos": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M21 12a9 9 0 1 1-3-6.7L21 8\"/><path d=\"M21 3v5h-5M12 7v5l3 2\"/></svg>", "config": "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z\"/></svg>"};
   var tabs = [
-    {id:'hoy',      label:'📅 Hoy'},
-    {id:'emps',     label:'👥 Empleados'},
-    {id:'reporte',  label:'📊 Reporte'},
-    {id:'acciones', label:'📋 APs'},
-    {id:'turnos',   label:'🗓 Turnos'},
-    {id:'config',   label:'⚙️ Config'}
+    {id:'hoy',      label:'Hoy'},
+    {id:'emps',     label:'Empleados'},
+    {id:'reporte',  label:'Reporte'},
+    {id:'acciones', label:'APs'},
+    {id:'turnos',   label:'Turnos'},
+    {id:'config',   label:'Config'}
   ];
 
   var tabsHtml = tabs.map(function(t){
-    return '<button id="atab_'+t.id+'" onclick="paAdminTab(\''+t.id+'\')" '
-      +'style="flex:1;min-width:60px;padding:10px 4px;background:none;border:none;border-bottom:2px solid transparent;'
-      +'color:#7d8590;font-family:inherit;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap">'
-      +t.label+'</button>';
+    return '<button type="button" id="atab_'+t.id+'" onclick="paAdminTab(\''+t.id+'\')" aria-label="'+t.label+'">'+_IC[t.id]+'<span>'+t.label+'</span></button>';
   }).join('');
+  var _nomAdm = String(PA.adminNombre || 'Admin');
 
   panel.innerHTML =
-    // Header — altura fija 48px
-    '<div style="position:absolute;top:0;left:0;right:0;height:48px;background:linear-gradient(135deg,#CC0000,#9E0000);border-bottom:none;display:flex;align-items:center;padding:0 12px;gap:10px;z-index:1">'
-    +'<button onclick="_paCerrarAdmin()" style="background:rgba(255,255,255,.15);border:none;color:#fff;cursor:pointer;font-size:20px;padding:4px;border-radius:6px;line-height:1">←</button>'
-    +'<span style="font-weight:700;font-size:15px;color:#e6edf3;flex:1">Administración</span>'
-    +'<span style="font-size:11px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.3);padding:3px 10px;border-radius:20px;color:#fff">'+PA.empresa+'</span>'    +'<span style="font-size:10px;background:rgba(0,107,63,.12);border:1px solid #006B3F;padding:2px 8px;border-radius:20px;color:#3fb950;letter-spacing:.5px">'+PA_VERSION+'</span>'
+    // Encabezado de vidrio (como Mis Finanzas): quién está + botones redondos
+    '<div class="pa-top">'
+    +'<div class="pa-who"><div class="pa-av">'+esc(_nomAdm.charAt(0).toUpperCase())+'</div><div style="min-width:0"><b>'+esc(_nomAdm)+'</b><small>Administración · '+esc(PA.empresa)+' · '+PA_VERSION+'</small></div></div>'
+    +'<div style="flex:1"></div>'
+    +'<button type="button" class="pa-rbtn" title="Actualizar" onclick="paAdminTab(PA.adminTab||\'hoy\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></button>'
+    +'<button type="button" class="pa-rbtn" title="Salir" onclick="_paCerrarAdmin()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg></button>'
     +'</div>'
-    // Tabs — altura fija 44px, top:48px
-    +'<div style="position:absolute;top:48px;left:0;right:0;height:44px;background:#FFF8F0;border-bottom:1.5px solid #E8D5C4;display:flex;overflow-x:auto;z-index:1">'
-    +tabsHtml+'</div>'
-    // Content — top:92px, bottom:0, scrollable
-    +'<div id="paAdminContent" style="position:absolute;top:92px;left:0;right:0;bottom:0;width:100%;height:calc(100% - 92px);overflow-y:auto;padding:16px 18px;color:var(--text);box-sizing:border-box;background:var(--bg)"></div>';
+    // Contenido — debajo del encabezado; deja espacio para la barra inferior
+    +'<div id="paAdminContent" style="position:absolute;top:76px;left:0;right:0;bottom:0;width:100%;overflow-y:auto;padding:6px 14px 120px;color:var(--text);box-sizing:border-box;background:transparent"></div>'
+    // Barra de menú inferior flotante
+    +'<nav class="pa-nav"><span class="pa-lens" aria-hidden="true"></span>'+tabsHtml+'</nav>';
 
   document.body.appendChild(panel);
+  // Barras: se atenúan cuando no se usan y vuelven a verse al tocar o desplazar
+  (function(){
+    var t = null, cont = document.getElementById('paAdminContent');
+    function activo(){ panel.classList.remove('pa-idle'); clearTimeout(t); t = setTimeout(function(){ panel.classList.add('pa-idle'); }, 2600); }
+    ['touchstart','mousemove','keydown','wheel'].forEach(function(ev){ panel.addEventListener(ev, activo, { passive: true }); });
+    var _yAnt = 0;
+    if (cont) cont.addEventListener('scroll', function(){
+      activo(); var y = cont.scrollTop; panel.classList.toggle('pa-scrolled', y > 8);
+      // Como en iPhone: al bajar la barra se encoge; al subir o llegar arriba se agranda
+      if (y > _yAnt + 6 && y > 80) panel.classList.add('pa-min'); else if (y < _yAnt - 6 || y < 40) panel.classList.remove('pa-min');
+      _yAnt = y;
+    }, { passive: true });
+    var _nav = panel.querySelector('.pa-nav'); if (_nav) _nav.addEventListener('touchstart', function(){ panel.classList.remove('pa-min'); }, { passive: true });
+    activo();
+  })();
   console.log('[Admin] Panel creado — offsetHeight:', panel.offsetHeight, 'paAdminContent height:', (document.getElementById('paAdminContent')||{}).offsetHeight);
   paAdminTab(PA.adminTab || 'hoy');
   _paCargarPendientesGlobal();
@@ -6451,24 +6824,23 @@ function _paCerrarAdmin() {
 }
 
 function paAdminTab(tab) {
+  try { var _cA = document.getElementById('paAdminContent'); if (_cA) { _cA.classList.remove('pa-anim'); void _cA.offsetWidth; _cA.classList.add('pa-anim'); _cA.scrollTop = 0; } } catch(e) {}
   PA.adminTab = tab || 'hoy';
 
   // Resaltar tab activo — usar style directo ya que los botones tienen estilos inline
+  try {
+    var _nv = document.querySelector('#paAdminPanel .pa-nav'), _ix = ['hoy','emps','reporte','acciones','turnos','config'].indexOf(PA.adminTab);
+    if (_nv && _ix >= 0 && String(_nv.style.getPropertyValue('--i')) !== String(_ix)) {
+      _nv.style.setProperty('--i', _ix); _nv.classList.remove('mov'); void _nv.offsetWidth; _nv.classList.add('mov');
+    }
+  } catch(e) {}
   ['hoy','emps','reporte','acciones','turnos','config'].forEach(function(t) {
     var el = document.getElementById('atab_' + t);
     if (!el) return;
     if (t === tab) {
-      el.style.color = '#388bfd';
-      el.style.borderBottomColor = '#388bfd';
-      el.style.background = 'rgba(56,139,253,.12)';
-      el.style.boxShadow = 'inset 0 -2px 6px rgba(56,139,253,.15)';
-      el.style.fontWeight = '800';
+      el.classList.add('on');
     } else {
-      el.style.color = '#7d8590';
-      el.style.borderBottomColor = 'transparent';
-      el.style.background = 'none';
-      el.style.boxShadow = 'none';
-      el.style.fontWeight = '600';
+      el.classList.remove('on');
     }
   });
 
@@ -6570,10 +6942,18 @@ function _paAdminHoyRender(snap, snapInc, content, hoy, snapCanjes, snapHE, snap
   var conEntrada = Object.keys(marcs).filter(function(k){ return marcs[k].tipos.indexOf('entrada') >= 0; }).length;
   var conSalida  = Object.keys(marcs).filter(function(k){ return marcs[k].tipos.indexOf('salida') >= 0; }).length;
 
-  var html = '<div class="stat-grid">'
-    +'<div class="stat-card"><div class="stat-val" style="color:var(--accent)">'+conEntrada+'</div><div class="stat-lbl">Con entrada hoy</div></div>'
-    +'<div class="stat-card"><div class="stat-val" style="color:var(--warn)">'+conSalida+'</div><div class="stat-lbl">Con salida hoy</div></div>'
-    +'</div>';
+  var _labHoy = (PA.empleados||[]).filter(function(emp){ return emp.activo !== false && (marcs[emp.id] || _paDiaLaborable(emp, hoy)); }).length || conEntrada || 1;
+  var _pct = Math.min(100, Math.round(conEntrada * 100 / _labHoy));
+  var _fHoy = new Date(hoy + 'T12:00:00').toLocaleDateString('es-SV', { weekday:'long', day:'numeric', month:'long' });
+  var html = '<div class="pa-hero">'
+    + '<small>Asistencia de hoy · ' + _fHoy + '</small>'
+    + '<div class="big">' + conEntrada + ' <span>de ' + _labHoy + '</span></div>'
+    + '<small>con entrada · ' + conSalida + ' ya salieron</small>'
+    + '<svg class="pa-ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="4"/>'
+    + '<circle cx="18" cy="18" r="15.5" fill="none" stroke="#141414" stroke-width="4" stroke-linecap="round" stroke-dasharray="' + (_pct * 0.974).toFixed(1) + ' 100" transform="rotate(-90 18 18)"/>'
+    + '<text x="18" y="20.5" text-anchor="middle" font-size="8.5" font-weight="800" fill="#141414">' + _pct + '%</text></svg>'
+    + '<div class="pa-tiles" id="paHeroTiles"></div>'
+    + '</div>';
 
   // ── Horas extra aprobadas del período — tarjeta liviana, sin lista ──
   var _qHoyHE = _quincenaActual();
@@ -6584,13 +6964,13 @@ function _paAdminHoyRender(snap, snapInc, content, hoy, snapCanjes, snapHE, snap
     if (r.tipo === 'diurna') diurnaTot += (r.horas||0);
     else if (r.tipo === 'nocturna') nocturnaTot += (r.horas||0);
   });
-  html += '<div class="section-title" style="margin-top:14px">⏰ Horas extra aprobadas del período</div>';
-  html += '<div style="background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:14px;display:flex;justify-content:space-around;text-align:center;margin-bottom:4px">'
-    + '<div><div style="font-size:20px;font-weight:700;color:var(--accent2)">☀️ '+diurnaTot.toFixed(2)+'h</div><div style="font-size:11px;color:var(--muted)">Diurna</div></div>'
-    + '<div><div style="font-size:20px;font-weight:700;color:#8250DF">🌙 '+nocturnaTot.toFixed(2)+'h</div><div style="font-size:11px;color:var(--muted)">Nocturna</div></div>'
-    + '</div>';
+  // Horas extra aprobadas del período: dentro de la tarjeta principal
+  html = html.replace('<div class="pa-tiles" id="paHeroTiles"></div>',
+    '<div class="pa-tiles"><div><span>☀️ HE día</span><b>' + diurnaTot.toFixed(1) + 'h</b></div>'
+    + '<div><span>🌙 HE noche</span><b>' + nocturnaTot.toFixed(1) + 'h</b></div>'
+    + '<div><span>🏠 Salieron</span><b>' + conSalida + '</b></div></div>');
 
-  html += '<div class="section-title">Marcaciones de hoy — clic para ver foto y ubicación</div>';
+  html += '<div class="section-title">Marcaciones de hoy <span style="font-weight:500;color:var(--muted)">· toca para ver foto y ubicación</span></div>';
 
   var tiposLabel = { entrada:'🏢 Entrada', almuerzo_salida:'🍽️ Sal. almuerzo', almuerzo_regreso:'↩️ Reg. almuerzo', cena_salida:'🌙 Sal. cena', cena_regreso:'🌙 Reg. cena', salida:'🏠 Salida', entrada_adicional:'⚡ Entrada adicional', salida_adicional:'⚡ Sal. adicional' };
 
@@ -10742,58 +11122,46 @@ function _paAdminEmpsRender(content) {
     var enom      = esc(emp.nombre||'');
 
     var pendCount = (PA._pendPorEmp && PA._pendPorEmp[eid]) || 0;
-    var cardBorder = pendCount > 0 ? '#f85149' : '#B8936A';
-    // Nota: el badge va DENTRO de los límites de la tarjeta (sin offset negativo)
-    // porque el contenedor usa overflow:hidden para las esquinas redondeadas,
-    // y cualquier elemento que sobresalga del borde quedaría recortado.
-    html += '<div style="border:2px solid ' + cardBorder + ';border-radius:14px;margin-bottom:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);position:relative">';
-    if (pendCount > 0) {
-      html += '<div style="position:absolute;top:9px;right:9px;background:#f85149;color:#fff;font-size:11px;font-weight:800;min-width:22px;height:22px;border-radius:11px;display:flex;align-items:center;justify-content:center;padding:0 6px;box-shadow:0 2px 8px rgba(248,81,73,.6);z-index:2;animation:_pulseBadge 1.6s ease-in-out infinite">' + pendCount + '</div>';
-    }
-    // Header — toggle on click via class + data-*
-    html += '<div class="_emp-toggle" data-eid="' + eid + '" style="padding:12px 14px;cursor:pointer">';
-    html += '<div style="display:flex;justify-content:space-between;align-items:flex-start">';
-    html += '<div style="flex:1;min-width:0">';
     var _empActivo = emp.activo !== false;
     var _tardAcumEmp = (PA._ausPeriodo && PA._ausPeriodo[eid + '_t']) || 0;
     var _ausAcumEmp  = (PA._ausPeriodo && PA._ausPeriodo[eid]) || 0;
-
-    // Línea 1 — nombre, limpio
-    html += '<div class="report-emp" style="opacity:' + (_empActivo?'1':'.5') + '">' + enom + '</div>';
-
-    // Línea 2 — identidad: rol, PIN, dispositivo
-    html += '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:6px">';
-    html += _paPill(emp.cargo||'—', 'var(--surface2)', 'var(--muted)');
-    html += _paPill(emp.pin?'🔒 PIN asignado':'⚠ Sin PIN', emp.pin?'rgba(63,185,80,.13)':'rgba(232,160,32,.15)', emp.pin?'#2f9e52':'#B45309');
-    html += _paPill(devStatus, 'var(--surface2)', 'var(--muted)');
+    var _verCls = !pd||!pd.lastVersion ? 'none' : pd.lastVersion===PA_VERSION ? 'ok' : 'warn';
+    var _verTxt = _verCls === 'none' ? 'Sin registro de la app' : (_verCls === 'ok' ? 'App al día · ' : 'App desactualizada · ') + esc(pd.lastVersion);
+    var _ini = esc(String(emp.nombre || '?').trim().charAt(0).toUpperCase() || '?');
+    // (v2026-12-08-C) Tarjeta de vidrio: avatar, nombre y cargo, chips de estado y acciones en píldoras
+    html += '<div class="pa-ecard' + (pendCount > 0 && _empActivo ? ' pend' : '') + (_empActivo ? '' : ' inact') + '">';
+    if (pendCount > 0) html += '<div class="pa-epend" title="Tiene cosas pendientes">' + pendCount + '</div>';
+    html += '<div class="_emp-toggle pa-ehead" data-eid="' + eid + '">';
+    html += '<div class="pa-eav">' + _ini + '</div>';
+    html += '<div class="pa-ebody">';
+    html += '<div class="report-emp pa-enom">' + enom + '</div>';
+    html += '<div class="pa-ecargo">' + esc(emp.cargo || '—') + '</div>';
+    html += '<div class="pa-echips">';
+    html += '<span class="pa-chip ' + (emp.pin ? 'ok' : 'warn') + '">' + (emp.pin ? '🔒 PIN' : '⚠ Sin PIN') + '</span>';
+    html += '<span class="pa-chip">' + (devStatus === '📱 Vinculado' ? '📱 Vinculado' : '📱 Sin vincular') + '</span>';
+    html += _paBadgeTardanzas(_tardAcumEmp) + _paBadgeAusencias(_ausAcumEmp);
+    if (pendCount>0 && _empActivo) html += '<span id="pendBadge'+eid+'" class="pa-chip red" title="Tiene algo pendiente">● Pendiente</span>';
+    if (!_empActivo) html += '<span class="pa-chip red solid">INACTIVO</span>';
+    html += '<span class="pa-chip">🏖️ ' + (emp.diasVacacionesDisponibles||15) + ' días</span>';
+    html += '</div>';
+    html += '<div class="pa-ever ' + _verCls + '"><i></i>' + _verTxt + '</div>';
+    html += '</div>';
+    html += '<span class="pa-earr" id="empPanelArrow_' + eid + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>';
     html += '</div>';
 
-    // Línea 3 — estado del período + alertas
-    var _badgesEstado = _paBadgeTardanzas(_tardAcumEmp) + _paBadgeAusencias(_ausAcumEmp);
-    if (pendCount>0 && _empActivo) _badgesEstado += ' <span id="pendBadge'+eid+'" style="display:inline-flex;width:11px;height:11px;border-radius:50%;background:#f85149;flex-shrink:0" title="Tiene algo pendiente"></span>';
-    if (!_empActivo) _badgesEstado += ' ' + _paPill('INACTIVO', '#f85149', '#fff');
-    _badgesEstado += ' ' + _paPill('🏖️ ' + (emp.diasVacacionesDisponibles||15) + ' días vac.', 'var(--surface2)', 'var(--muted)');
-    if (_badgesEstado.trim()) html += '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px">' + _badgesEstado + '</div>';
-
-    // Línea 4 — versión del dispositivo (discreto)
-    html += '<div style="font-size:9.5px;color:var(--muted);margin-top:6px">' + verBadge + '</div>';
-    html += '</div>';
-    html += '<span id="empArr_' + eid + '" style="font-size:18px;color:var(--muted);flex-shrink:0;transition:transform .2s">▶</span>';
-    html += '</div></div>';
-
-    // Botones de acción
-    html += '<div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px;border-top:1.5px solid #C4956A;background:var(--surface2)">';
-    html += '<button class="_btn-edit-emp" data-eid="' + eid + '" style="padding:7px 10px;background:var(--surface);border:1.5px solid var(--border);border-radius:8px;font-size:11px;cursor:pointer;font-family:inherit;color:var(--text)">✏ Editar</button>';
-    if (_empActivo) html += '<button onclick="paAbrirTurnoEmp(\''+eid+'\')" style="padding:7px 10px;background:rgba(37,99,235,.10);border:1.5px solid rgba(37,99,235,.35);color:#2563EB;border-radius:8px;cursor:pointer;font-size:11px;font-weight:700;font-family:inherit">🔁 Turno y compensatorio</button>';
-    html += '<button onclick="paToggleActivoEmp(\''+eid+'\')" style="padding:7px 10px;background:' + (_empActivo?'rgba(248,81,73,.12)':'rgba(46,160,67,.12)') + ';border:1px solid ' + (_empActivo?'rgba(248,81,73,.3)':'rgba(46,160,67,.3)') + ';color:' + (_empActivo?'#f85149':'#3fb950') + ';border-radius:8px;cursor:pointer;font-size:11px;font-family:inherit">' + (_empActivo?'⛔ Desactivar':'✅ Activar') + '</button>';
+    // Botones de acción (mismas funciones de siempre)
+    html += '<div class="pa-eacts">';
+    html += '<button type="button" class="_btn-edit-emp pa-eact" data-eid="' + eid + '">✏️ Editar</button>';
+    if (_empActivo) html += '<button type="button" class="pa-eact blue" onclick="paAbrirTurnoEmp(\''+eid+'\')">🔁 Turno y compensatorio</button>';
+    html += '<button type="button" class="pa-eact ' + (_empActivo ? 'red' : 'green') + '" onclick="paToggleActivoEmp(\''+eid+'\')">' + (_empActivo?'⛔ Desactivar':'✅ Activar') + '</button>';
     if (devStatus === '📱 Vinculado') {
-      html += '<button class="_btn-desvincul" data-empid="' + eid + '" data-nom="' + enom + '" style="padding:7px 10px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);border-radius:8px;cursor:pointer;font-size:11px;font-family:inherit">🔌 Desvincular</button>';
-      html += '<button onclick="paForzarUpdateEmp(\''+eid+'\')" style="padding:7px 10px;background:var(--surface2);border:1px solid var(--border);color:var(--muted);border-radius:8px;cursor:pointer;font-size:11px;font-family:inherit">🔄 Forzar actualización</button>';
+      html += '<button type="button" class="_btn-desvincul pa-eact" data-empid="' + eid + '" data-nom="' + enom + '">🔌 Desvincular</button>';
+      html += '<button type="button" class="pa-eact" onclick="paForzarUpdateEmp(\''+eid+'\')">🔄 Forzar actualización</button>';
     }
     html += '</div>';
 
     // Panel expandible (oculto por defecto)
-    html += '<div id="empPanel_' + eid + '" style="display:none;border-top:2px solid #B8936A">';
+    html += '<div id="empPanel_' + eid + '" class="pa-epanel" style="display:none">';
     html += '<div id="empPanelContent_' + eid + '" style="padding:12px 14px"><div class="spinner"></div></div>';
     html += '</div>';
 
@@ -12715,7 +13083,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-J';
+var PA_VERSION = 'v2026-12-08-C';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -13316,7 +13684,7 @@ window.addEventListener('DOMContentLoaded', function() {
   // Si se corrige, agrega o elimina una marcación de ese día, el resumen se
   // borra y se vuelve a armar desde las marcaciones la próxima vez.
   function _diaId(E, f){ return 'dia_' + E + '_' + f; }
-  function _diaCerrado(f){ return f <= _ymdMas(paHoy(), -2); }
+  function _diaCerrado(f){ var h = paHoy(); return f <= _ymdMas(h, -2) || (f === _ymdMas(h, -1) && typeof PA !== 'undefined' && PA._faltasCorteVisto === f); }
   function _diaSer(v){
     if (v && typeof v.toMillis === 'function') return { __ts: v.toMillis() };
     if (Array.isArray(v)) return v.map(_diaSer);
@@ -13355,7 +13723,7 @@ window.addEventListener('DOMContentLoaded', function() {
   }
   function _diaBorrar(f, E){
     E = E || (typeof PA !== 'undefined' && PA.empresa);
-    if (!f || !E || !_diaCerrado(f)) return;
+    if (!f || !E || f > _ymdMas(paHoy(), -1)) return;   // (C-24) también ayer
     delete _MC_DIA[f];
     try { paDb.collection('paConfig').doc(_diaId(E, f)).delete().catch(function(){}); } catch(e) {}
   }

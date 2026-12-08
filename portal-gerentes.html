@@ -927,7 +927,7 @@ try {
       function emp(){ return (window.PA && PA.empresa) || 'FISDC'; }
       function marcar(c){ campos[c] = 1; if (pend) return; pend = setTimeout(function(){ pend = null; var u = {}, t = Date.now(); Object.keys(campos).forEach(function(k){ u[k] = t; }); campos = {}; paDb.collection('paConfig').doc('sellos_' + emp()).set(u, { merge: true }).catch(function(){}); }, 400); }
       function sello(){ marcar('paPins'); }
-      function borrarDia(f){ if (f && f <= ymd(-2)) paDb.collection('paConfig').doc('dia_' + emp() + '_' + f).delete().catch(function(){}); }
+      function borrarDia(f){ if (f && f <= ymd(-1)) paDb.collection('paConfig').doc('dia_' + emp() + '_' + f).delete().catch(function(){}); }
       function revisar(ref, data, esDelete){
         var col = String((ref && ref.path) || '').split('/')[0];
         if (col === 'paPins' && (!data || typeof data !== 'object' || Object.keys(data).some(function(k){ return !IGN[k] && !((k === 'deviceId' || k === 'credId') && data[k]) && !(k === 'requireUpdate' && data[k] === false); }))) sello();
@@ -6641,7 +6641,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-04-GZ-E';
+var PA_VERSION = 'v2026-12-08-GZ-A';
 
 (function paAutoUpdate() {
   // Sin polling por timer — el chequeo se dispara al presionar el nombre del empleado
