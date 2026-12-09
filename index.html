@@ -15,6 +15,18 @@
 <meta name="description" content="Sistema de gestión empresarial FISDC — Proyectos, flota, inventario, asistencia y más">
   <meta name="theme-color" content="#F6F5EE">
 <link rel="manifest" href="./manifest.json">
+<script>
+// Portal de motoristas (registro de kilometraje): su propio ícono, nombre y manifiesto
+(function(){try{var q=new URLSearchParams(location.search),m=q.get('motorista');if(!m)return;
+  var v='?v=2',set=function(sel,attr,val){document.querySelectorAll(sel).forEach(function(l){l.setAttribute(attr,val);});};
+  set('link[rel="apple-touch-icon"]','href','./icons/kilometraje-180.png'+v);
+  set('link[rel="icon"][sizes="32x32"]','href','./icons/kilometraje-32.png'+v);
+  set('link[rel="icon"][sizes="192x192"]','href','./icons/kilometraje-192.png'+v);
+  set('meta[name="apple-mobile-web-app-title"]','content','Kilometraje FI');
+  set('link[rel="manifest"]','href','./manifest-motorista.json?empresa='+encodeURIComponent(m));
+  document.title='Kilometraje — '+m;
+}catch(e){}})();
+</script>
 <meta http-equiv="Cache-Control" content="no-cache,no-store,must-revalidate">
 <meta http-equiv="Expires" content="0">
 <meta name="build" content="2026-04-09-v3">
@@ -2143,7 +2155,7 @@ document.documentElement.setAttribute('data-theme',localStorage.getItem('pp_them
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-12-08-D'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-12-08-E'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
