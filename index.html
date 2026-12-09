@@ -1873,6 +1873,40 @@ th{ box-shadow:var(--nf-in-sm); }
   [data-theme="finanzas"] .content-scroll{padding-bottom:104px!important}
 }
 @media(prefers-reduced-motion:reduce){.mf-nav,.mf-lens{transition:none!important;animation:none!important}}
+
+/* ══ v2026-12-09 · Menú lateral de vidrio, interactivo ══ */
+[data-theme="finanzas"] .sidebar{background:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.40))!important;
+  -webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);
+  border-right:1px solid rgba(255,255,255,.7)!important;box-shadow:inset -1px 0 0 rgba(255,255,255,.6),12px 0 40px rgba(60,45,0,.10)!important}
+[data-theme="finanzas"] .sb-grupo-hdr{text-transform:none!important;font-size:14px!important;margin:8px 8px 2px!important;padding:10px 12px!important;border-radius:16px!important;font-weight:800!important;font-size:12.5px!important;
+  letter-spacing:.2px;color:#3E3D38!important;background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.7);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 2px 8px rgba(60,45,0,.05);transition:background .2s,transform .15s,box-shadow .2s;cursor:pointer}
+[data-theme="finanzas"] .sb-grupo-hdr:hover{background:rgba(255,255,255,.8)!important;box-shadow:inset 0 1px 0 #fff,0 6px 16px rgba(60,45,0,.08)}
+[data-theme="finanzas"] .sb-grupo-hdr:active{transform:scale(.98)}
+[data-theme="finanzas"] .sb-grupo-ic{width:30px;height:30px;border-radius:10px;display:inline-grid;place-items:center;font-size:16px;
+  background:linear-gradient(135deg,#FFF6B0,#FFD86B);box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+[data-theme="finanzas"] .sb-grupo-arrow{transition:transform .35s cubic-bezier(.34,1.4,.48,1);font-size:9px;opacity:.6}
+[data-theme="finanzas"] .sb-grupo-arrow.open{transform:rotate(90deg)}
+[data-theme="finanzas"] .sb-grupo-items{transition:max-height .4s cubic-bezier(.2,.8,.2,1)!important;overflow:hidden}
+[data-theme="finanzas"] .sb-grupo-items .nav-item{animation:sbEntra .35s both}
+[data-theme="finanzas"] .sb-grupo-items .nav-item:nth-child(2){animation-delay:.03s}
+[data-theme="finanzas"] .sb-grupo-items .nav-item:nth-child(3){animation-delay:.06s}
+[data-theme="finanzas"] .sb-grupo-items .nav-item:nth-child(4){animation-delay:.09s}
+[data-theme="finanzas"] .sb-grupo-items .nav-item:nth-child(n+5){animation-delay:.12s}
+@keyframes sbEntra{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+[data-theme="finanzas"] .nav-item{transition:background .2s,transform .15s,box-shadow .2s!important;margin:3px 10px 3px 18px!important;border-radius:14px!important}
+[data-theme="finanzas"] .nav-item:hover{background:rgba(255,255,255,.75)!important;transform:translateX(3px)}
+[data-theme="finanzas"] .nav-item:active{transform:scale(.97)}
+[data-theme="finanzas"] .nav-item .nav-ic{border-radius:11px!important;transition:transform .2s}
+[data-theme="finanzas"] .nav-item:hover .nav-ic{transform:scale(1.08)}
+[data-theme="finanzas"] .nav-item.active .nav-ic{background:rgba(255,255,255,.45)!important}
+/* Sub-pestañas */
+.subnav{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 12px;margin-bottom:6px;scrollbar-width:none}
+.subnav::-webkit-scrollbar{display:none}
+.subnav button{flex:none;border:1px solid rgba(255,255,255,.8);background:rgba(255,255,255,.55);color:#3E3D38;border-radius:999px;padding:8px 14px;
+  font:700 12.5px 'Hanken Grotesk',system-ui,sans-serif;cursor:pointer;box-shadow:inset 0 1px 0 #fff,0 2px 8px rgba(60,45,0,.06);transition:transform .15s,background .2s}
+.subnav button:active{transform:scale(.95)}
+.subnav button.on{background:linear-gradient(135deg,#FFE600,#FFB300);color:#141414;border-color:transparent;box-shadow:0 4px 12px rgba(255,179,0,.35)}
 </style>
 <script>/* Tema por defecto: "finanzas" (una sola vez; después se respeta lo que elija cada quien) */
 (function(){try{if(!localStorage.getItem('pp_tema_mf112')){localStorage.setItem('pp_theme','finanzas');localStorage.setItem('pp_bg','solid');localStorage.setItem('pp_tema_mf112','1');}
@@ -2155,7 +2189,7 @@ document.documentElement.setAttribute('data-theme',localStorage.getItem('pp_them
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-12-08-E'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-12-09-A'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -2208,8 +2242,8 @@ var _portalModeActive = (function(){
 //  DEFINICIÓN DE ROLES Y PERMISOS
 // ═══════════════════════════════════════════════════════
 const ROLES={
-  admin:{label:'Admin',color:'b-warn',modulos:['dashboard','proyectos','gastos','proveedores','centros','reportes','inventario','bodegas','usuarios','config','log','mant_panel','mant_equipos','mant_solicitudes','mant_checklists','mant_tecnicos','mant_reportes','ei_dashboard','ei_modelo','ei_alertas','ei_ranking','ei_prediccion','ei_checklist','gz_gerentes','gz_dashboard','asistencia','auditoria_herr','taller_dashboard','taller_vehiculos','taller_ots','taller_servicios','taller_repuestos','taller_programado','taller_rutas','taller_reportes','taller_solicitudes','taller_trabajos','taller_revisiones','taller_reportes_choferes','importar']},
-  supervisor:{label:'Supervisor',color:'b-blue',modulos:['dashboard','proyectos','gastos','proveedores','centros','reportes','inventario','bodegas','log','mant_panel','mant_equipos','mant_solicitudes','mant_checklists','mant_tecnicos','mant_reportes','ei_dashboard','ei_modelo','ei_alertas','ei_ranking','ei_prediccion','ei_checklist','gz_gerentes','gz_dashboard','asistencia','auditoria_herr','taller_dashboard','taller_vehiculos','taller_ots','taller_servicios','taller_repuestos','taller_programado','taller_rutas','taller_reportes','taller_solicitudes','taller_trabajos','taller_revisiones','taller_reportes_choferes']},
+  admin:{label:'Admin',color:'b-warn',modulos:['dashboard','proyectos','gastos','proveedores','centros','reportes','inventario','bodegas','usuarios','config','log','mant_panel','mant_equipos','mant_solicitudes','mant_checklists','mant_tecnicos','mant_reportes','asistencia','auditoria_herr','taller_dashboard','taller_vehiculos','taller_ots','taller_servicios','taller_repuestos','taller_programado','taller_reportes','taller_solicitudes','taller_trabajos','taller_revisiones','taller_reportes_choferes','importar']},
+  supervisor:{label:'Supervisor',color:'b-blue',modulos:['dashboard','proyectos','gastos','proveedores','centros','reportes','inventario','bodegas','log','mant_panel','mant_equipos','mant_solicitudes','mant_checklists','mant_tecnicos','mant_reportes','asistencia','auditoria_herr','taller_dashboard','taller_vehiculos','taller_ots','taller_servicios','taller_repuestos','taller_programado','taller_reportes','taller_solicitudes','taller_trabajos','taller_revisiones','taller_reportes_choferes']},
   empleado:{label:'Empleado',color:'b-ok',modulos:[]}, // permisos individuales
   viewer:{label:'Viewer',color:'b-neu',modulos:['dashboard','proyectos']},
   cliente:{label:'Cliente',color:'b-purple',modulos:['proyectos']}, // solo general, planificacion, cronograma
@@ -2239,14 +2273,6 @@ const MODULOS=[
   {id:'mant_checklists',label:'Checklists',ic:'✅'},
   {id:'mant_tecnicos',label:'Empleados',ic:'👥'},
   {id:'mant_reportes',label:'Reportes Mant.',ic:'📈'},
-  {id:'ei_dashboard',label:'EI Dashboard',ic:'⚡'},
-  {id:'ei_modelo',label:'Modelo Consumo',ic:'📐'},
-  {id:'ei_alertas',label:'Alertas',ic:'🔔'},
-  {id:'ei_ranking',label:'Ranking Tiendas',ic:'🏆'},
-  {id:'ei_prediccion',label:'Predicción',ic:'🔮'},
-  {id:'ei_checklist',label:'Checklist Diario',ic:'📋'},
-  {id:'gz_gerentes',label:'Gerentes de Zona',ic:'👔'},
-  {id:'gz_dashboard',label:'Dashboard GZ',ic:'🗺'},
   {id:'asistencia',label:'Asistencia',ic:'📋'},
   {id:'auditoria_herr',label:'Auditoría de Herramientas',ic:'🔍'},
   {id:'taller_dashboard',label:'Dashboard Taller',ic:'📊'},
@@ -2256,21 +2282,19 @@ const MODULOS=[
   {id:'taller_servicios',label:'Servicios',ic:'🔧'},
   {id:'taller_repuestos',label:'Repuestos',ic:'📦'},
   {id:'taller_programado',label:'Mantenim. Programado',ic:'⏰'},
-  {id:'taller_rutas',label:'Rutas',ic:'🗺️'},
   {id:'taller_combustible',label:'Combustible',ic:'⛽'},
   {id:'taller_reportes',label:'Reportes Taller',ic:'📈'},
   {id:'taller_solicitudes',label:'Solicitudes de revisión',ic:'📥'},
   {id:'taller_revisiones',label:'Revisión fotográfica',ic:'📷'},
-  {id:'taller_reportes_choferes',label:'Reportes Diarios Choferes',ic:'📅'},
+  {id:'taller_reportes_choferes',label:'Kilometraje diario',ic:'📅'},
 ];
 
 // Grupos del sidebar colapsibles
 const SB_GRUPOS=[
   {id:'proyectos_grp',label:'Proyectos',ic:'🏗',items:['dashboard','proyectos']},
-  {id:'empresa_grp',label:'Gestión de Empresa',ic:'🏢',items:['gastos','inventario','asistencia','auditoria_herr','gz_dashboard','proveedores','centros','bodegas','gz_gerentes','reportes']},
+  {id:'empresa_grp',label:'Gestión de Empresa',ic:'🏢',items:['gastos','inventario','asistencia','auditoria_herr','proveedores','centros','bodegas','reportes']},
   {id:'mant_grp',label:'Mantenimiento',ic:'🔧',items:['mant_equipos','mant_solicitudes','mant_panel','mant_tecnicos']},
-  {id:'energy_grp',label:'Energy Intelligence',ic:'⚡',items:['ei_dashboard','ei_modelo','ei_alertas','ei_ranking','ei_prediccion','ei_checklist']},
-  {id:'taller_grp',label:'Taller Mecánico',ic:'🚚',items:['taller_dashboard','taller_trabajos','taller_vehiculos','taller_ots','taller_solicitudes','taller_revisiones','taller_reportes_choferes','taller_servicios','taller_repuestos','taller_programado','taller_rutas','taller_reportes']},
+  {id:'taller_grp',label:'Taller y Flota',ic:'🚚',items:['taller_reportes_choferes','taller_ots','taller_vehiculos','taller_solicitudes']},
   {id:'config_grp',label:'Configuración General',ic:'⚙',items:['log','usuarios','config','importar']},
 ];
 // Estado de grupos colapsados (persistir en sessionStorage)
@@ -2309,12 +2333,12 @@ var _MF_IC={
   config:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   log:'<path d="M3 12h4l3-8 4 16 3-8h4"/>'
 };
-var _MF_CORTO={gastos:'Gastos',mant_panel:'Historial',mant_equipos:'Equipos',mant_solicitudes:'Solicitudes',mant_checklists:'Checklists',mant_tecnicos:'Técnicos',mant_reportes:'Rep. mant.',
+var _MF_CORTO={taller_reportes_choferes:'Kilometraje',gastos:'Gastos',mant_panel:'Historial',mant_equipos:'Equipos',mant_solicitudes:'Solicitudes',mant_checklists:'Checklists',mant_tecnicos:'Técnicos',mant_reportes:'Rep. mant.',
   taller_ots:'Órdenes',taller_trabajos:'Pendientes',taller_dashboard:'Taller',taller_vehiculos:'Vehículos',taller_servicios:'Servicios',taller_repuestos:'Repuestos',taller_combustible:'Combustible',taller_rutas:'Rutas',taller_programado:'Programado',
   proyectos:'Proyectos',asistencia:'Asistencia',reportes:'Reportes',dashboard:'Resumen',proveedores:'Proveed.',centros:'Centros',inventario:'Inventario',bodegas:'Bodegas',usuarios:'Usuarios',config:'Ajustes',log:'Actividad'};
 // ── Funciones más usadas (por dispositivo): cada vez que se abre un módulo suma 1;
 //    lo viejo pierde peso a la mitad cada 3 semanas. La barra muestra las 3 más usadas.
-var _MF_BASE=['gastos','mant_equipos','taller_ots','mant_panel','proyectos','asistencia','mant_solicitudes','taller_trabajos','reportes','dashboard'];
+var _MF_BASE=['gastos','mant_equipos','taller_reportes_choferes','taller_ots','mant_panel','proyectos','asistencia','mant_solicitudes','taller_trabajos','reportes','dashboard'];
 function _mfUsoLeer(){try{return JSON.parse(localStorage.getItem('mf_uso_mod')||'{}')||{};}catch(e){return {};}}
 function _mfUsoReg(t){
   if(!t||t==='home')return;
@@ -2348,7 +2372,8 @@ function renderMfNav(){
     items.push({id:id,label:_MF_CORTO[id]||String(m.label).split(' ')[0].slice(0,10),em:m.ic});
   });
   items.push({id:'menu',label:'Menú'});
-  var act=items.findIndex(function(it){return it.id===S.activeTab;});
+  var _fam=(typeof _TALLER_FAM!=='undefined'?_TALLER_FAM:[]).find(function(f){return f.items.some(function(x){return x[0]===S.activeTab;});});
+  var act=items.findIndex(function(it){return it.id===S.activeTab||(_fam&&_fam.items.some(function(x){return x[0]===it.id;}));});
   var html='<span class="mf-lens" aria-hidden="true"></span>'+items.map(function(it,i){
     var ic=_MF_IC[it.id];
     var cnt=(it.id!=='home'&&it.id!=='menu'&&S._badges&&S._badges[it.id])||0;
@@ -2371,6 +2396,22 @@ function renderMfNav(){
     nav.addEventListener('touchstart',function(){ document.body.classList.remove('mf-min'); },{passive:true});
     activo();
   }
+}
+// ══ Sub-pestañas del Taller: el menú muestra 4 botones; lo demás vive adentro ══
+var _TALLER_FAM=[
+  {label:'Kilometraje',items:[['taller_reportes_choferes','📅 Reportes diarios'],['taller_combustible','⛽ Combustible']]},
+  {label:'Órdenes',items:[['taller_ots','📋 Órdenes'],['taller_trabajos','🔧 Pendientes'],['taller_servicios','🛠 Servicios'],['taller_repuestos','📦 Repuestos']]},
+  {label:'Vehículos',items:[['taller_vehiculos','🚚 Vehículos'],['taller_programado','⏰ Programado'],['taller_revisiones','📷 Revisiones'],['taller_dashboard','📊 Resumen'],['taller_reportes','📈 Reportes']]},
+  {label:'Solicitudes',items:[['taller_solicitudes','📥 Solicitudes']]}
+];
+function _subnavTaller(){
+  var fam=_TALLER_FAM.find(function(f){return f.items.some(function(x){return x[0]===S.activeTab;});});
+  var c=document.getElementById('content'); if(!fam||!c||fam.items.length<2)return;
+  var its=fam.items.filter(function(x){try{return puedeVer(x[0]);}catch(e){return false;}}); if(its.length<2)return;
+  var old=document.getElementById('subnavTaller'); if(old)old.remove();
+  var d=document.createElement('div'); d.id='subnavTaller'; d.className='subnav';
+  d.innerHTML=its.map(function(x){return '<button type="button" class="'+(x[0]===S.activeTab?'on':'')+'" onclick="goTab(\''+x[0]+'\')">'+x[1]+'</button>';}).join('');
+  c.insertBefore(d,c.firstChild);
 }
 function toggleSBGrupo(id){const c=getSBCollapsed();setSBCollapsed(id,!c[id]);S._sbKeepOpen=true;render();}
 
@@ -11621,6 +11662,7 @@ function render(){
     navHtml+='</div>';
   });
   document.getElementById('nav').innerHTML=navHtml;
+  if(/^(ei_|gz_)|^taller_rutas$/.test(S.activeTab||'')){S.activeTab='home';}
   try{renderMfNav();}catch(e){}
   const titles={home:'🏠 Inicio',dashboard:'Dashboard',proyectos:'Proyectos',gastos:'Gastos',proveedores:'Proveedores',centros:'Centros de Costo',reportes:'Reportes',inventario:'Inventario',bodegas:'Gestión de Bodegas',cajachica:'Caja Chica',log:'Registro de Actividad',usuarios:'Usuarios',config:'Configuración',mant_panel:'📋 Historial de Mantenimiento',mant_equipos:'⚙️ Equipos',mant_solicitudes:'📩 Solicitudes de Mantenimiento',mant_checklists:'Checklists',mant_tecnicos:'👥 Empleados',mant_reportes:'Reportes Mantenimiento',ei_dashboard:'⚡ Energy Intelligence',ei_modelo:'Modelo de Consumo',ei_alertas:'Alertas Energéticas',ei_ranking:'Ranking de Tiendas',ei_prediccion:'Predicción de Factura',ei_checklist:'Checklist Operativo',gz_gerentes:'Gerentes de Zona',gz_dashboard:'Dashboard Gerentes de Zona',asistencia:'📋 Asistencia',auditoria_herr:'🔍 Auditoría de Herramientas',taller_dashboard:'🚚 Dashboard Taller',taller_trabajos:'🔧 Trabajos Pendientes',taller_vehiculos:'🚚 Vehículos',taller_ots:'📋 Órdenes de Trabajo',taller_servicios:'🔧 Catálogo de Servicios',taller_repuestos:'📦 Repuestos del Taller',taller_programado:'⏰ Mantenimiento Programado',taller_rutas:'🗺️ Rutas',taller_combustible:'⛽ Combustible',taller_reportes:'📈 Reportes Taller',taller_reportes_choferes:'🚛 Reportes de Motoristas',importar:'📥 Importar Datos'};
   document.getElementById('pageTitle').textContent=titles[S.activeTab]||S.activeTab;
@@ -11638,6 +11680,7 @@ function render(){
   }
   // El botón Importar se quitó del topbar — ahora vive en Configuración → Herramientas Admin
   ha.innerHTML=haHtml;
+  setTimeout(function(){try{_subnavTaller();}catch(e){}},0);
   if(S.activeTab==='home')renderHome();
   else if(S.activeTab==='dashboard')renderDashboard();
   else if(S.activeTab==='proyectos')renderProyectos();
@@ -23365,12 +23408,12 @@ function guardarRutaTaller(){
   var datos={_ca:Date.now(),nombre:nombre,descripcion:descripcion,kmEstimados:km,galonesEstimados:gal,diasSemana:dias,horaInicio:horaIni,horaFin:horaFin};
   if(S._rutaEdit){
     Object.assign(S._rutaEdit,datos);
-    logAction('EDITAR','taller_rutas','Ruta: '+nombre);toast('✓ Ruta actualizada');
+    logAction('EDITAR','Ruta: '+nombre);toast('✓ Ruta actualizada');
   } else {
     datos.id='rt_'+Date.now().toString(36);
     datos.ts=Date.now();
     S.taller.rutas.push(datos);
-    logAction('CREAR','taller_rutas','Ruta: '+nombre);toast('✓ Ruta creada');
+    logAction('CREAR','Ruta: '+nombre);toast('✓ Ruta creada');
   }
   saveData();cerrarModalRuta();renderTallerRutas();
 }
@@ -23385,7 +23428,7 @@ function delRutaTaller(id){
   (S.taller.combustible||[]).forEach(function(c){
     if(c.rutaId===id){c.rutaLibre=r.nombre+(c.rutaLibre?' — '+c.rutaLibre:'');c.rutaId=null;}
   });
-  logAction('ELIMINAR','taller_rutas','Ruta: '+r.nombre);
+  logAction('ELIMINAR','Ruta: '+r.nombre);
   saveData();renderTallerRutas();toast('Ruta eliminada');
 }
 
