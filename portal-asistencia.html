@@ -8,16 +8,16 @@
 <link rel="manifest" href="./manifest-asistencia.json">
 <!-- PWA — iOS -->
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Asistencia FISDC">
-<link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="apple-touch-icon" sizes="152x152" href="./icon-152.png">
-<link rel="apple-touch-icon" sizes="167x167" href="./icon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icons/asistencia-180.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/asistencia-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/asistencia-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/asistencia-192.png">
 <!-- Splash screens iOS (opcional pero mejora experiencia) -->
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="description" content="Portal de asistencia FISDC — Registro de entrada, salida y gestión de horas extra para empleados">
-  <meta name="theme-color" content="#0d1117">
+  <meta name="theme-color" content="#F6F5EE">
 <title>Portal Asistencia — FISDC</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -13083,7 +13083,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-08-C';
+var PA_VERSION = 'v2026-12-08-D';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
