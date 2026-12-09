@@ -2226,7 +2226,7 @@ document.documentElement.setAttribute('data-theme',localStorage.getItem('pp_them
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-12-09-B'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-12-09-C'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -2330,9 +2330,9 @@ const MODULOS=[
 const SB_GRUPOS=[
   {id:'proyectos_grp',label:'Proyectos',ic:'🏗',items:['dashboard','proyectos']},
   {id:'empresa_grp',label:'Gestión de Empresa',ic:'🏢',items:['gastos','inventario','asistencia','auditoria_herr','proveedores','centros','bodegas','reportes']},
-  {id:'mant_grp',label:'Mantenimiento',ic:'🔧',items:['mant_equipos','mant_solicitudes','mant_panel','mant_tecnicos']},
+  {id:'mant_grp',label:'Mantenimiento',ic:'🔧',items:['mant_equipos','mant_solicitudes','mant_tecnicos']},
   {id:'taller_grp',label:'Taller y Flota',ic:'🚚',items:['taller_reportes_choferes','taller_ots','taller_vehiculos','taller_solicitudes']},
-  {id:'config_grp',label:'Configuración General',ic:'⚙',items:['log','usuarios','config','importar']},
+  {id:'config_grp',label:'Configuración General',ic:'⚙',items:['config','usuarios','taller_servicios','log','importar']},
 ];
 // Estado de grupos colapsados (persistir en sessionStorage)
 function getSBCollapsed(){try{return JSON.parse(sessionStorage.getItem('sb_collapsed')||'{}');}catch(e){return{};}}
@@ -2378,7 +2378,7 @@ var _MF_CORTO={taller_reportes_choferes:'Kilometraje',gastos:'Gastos',mant_panel
   proyectos:'Proyectos',asistencia:'Asistencia',reportes:'Reportes',dashboard:'Resumen',proveedores:'Proveed.',centros:'Centros',inventario:'Inventario',bodegas:'Bodegas',usuarios:'Usuarios',config:'Ajustes',log:'Actividad'};
 // ── Funciones más usadas (por dispositivo): cada vez que se abre un módulo suma 1;
 //    lo viejo pierde peso a la mitad cada 3 semanas. La barra muestra las 3 más usadas.
-var _MF_BASE=['gastos','mant_equipos','taller_reportes_choferes','taller_ots','mant_panel','proyectos','asistencia','mant_solicitudes','taller_trabajos','reportes','dashboard'];
+var _MF_BASE=['gastos','mant_equipos','taller_reportes_choferes','taller_ots','proyectos','asistencia','mant_solicitudes','taller_trabajos','reportes','dashboard'];
 function _mfUsoLeer(){try{return JSON.parse(localStorage.getItem('mf_uso_mod')||'{}')||{};}catch(e){return {};}}
 function _mfUsoReg(t){
   if(!t||t==='home')return;
@@ -2440,14 +2440,17 @@ function renderMfNav(){
 // ══ Sub-pestañas del Taller: el menú muestra 4 botones; lo demás vive adentro ══
 var _TALLER_FAM=[
   {label:'Kilometraje',items:[['taller_reportes_choferes','📅 Reportes diarios'],['taller_combustible','⛽ Combustible']]},
-  {label:'Órdenes',items:[['taller_ots','📋 Órdenes'],['taller_trabajos','🔧 Pendientes'],['taller_servicios','🛠 Servicios'],['taller_repuestos','📦 Repuestos']]},
-  {label:'Vehículos',items:[['taller_vehiculos','🚚 Vehículos'],['taller_programado','⏰ Programado'],['taller_revisiones','📷 Revisiones'],['taller_dashboard','📊 Resumen'],['taller_reportes','📈 Reportes']]},
+  {label:'Órdenes',items:[['taller_ots','📋 Órdenes']]},
+  {label:'Vehículos',items:[['taller_vehiculos','🚚 Vehículos'],['taller_revisiones','📷 Revisiones'],['taller_dashboard','📊 Resumen']]},
+  {label:'Equipos',items:[['mant_equipos','⚙️ Equipos'],['mant_panel','📋 Historial']]},
   {label:'Solicitudes',items:[['taller_solicitudes','📥 Solicitudes']]}
 ];
 function _subnavTaller(){
   var fam=_TALLER_FAM.find(function(f){return f.items.some(function(x){return x[0]===S.activeTab;});});
   var c=document.getElementById('content'); if(!fam||!c||fam.items.length<2)return;
-  var its=fam.items.filter(function(x){try{return puedeVer(x[0]);}catch(e){return false;}}); if(its.length<2)return;
+  var its=fam.items.filter(function(x){try{
+    if(x[0]==='taller_trabajos'&&S.activeTab!=='taller_trabajos'){var tj=(S._tjDocs||S.trabajosTaller||[]);if(!tj.some||!tj.some(function(j){return j.estado!=='finalizado';}))return false;}
+    return puedeVer(x[0]);}catch(e){return false;}}); if(its.length<2)return;
   var old=document.getElementById('subnavTaller'); if(old)old.remove();
   var d=document.createElement('div'); d.id='subnavTaller'; d.className='subnav';
   d.innerHTML=its.map(function(x){return '<button type="button" class="'+(x[0]===S.activeTab?'on':'')+'" onclick="goTab(\''+x[0]+'\')">'+x[1]+'</button>';}).join('');
@@ -3278,7 +3281,10 @@ function getCfgCategoriasArea(){return (S.config&&S.config.categoriasArea)||_CFG
 function getCfgFrecuencias(){return (S.config&&S.config.frecuencias)||_CFG_DEFAULTS.frecuencias;}
 function getCfgTiposVehiculo(){return (S.config&&S.config.tiposVehiculo)||_CFG_DEFAULTS.tiposVehiculo;}
 function getCfgCategoriasFallas(){return (S.config&&S.config.categoriasFallas)||_CFG_DEFAULTS.categoriasFallas;}
-function getCfgEstadosOT(){return (S.config&&S.config.estadosOT)||_CFG_DEFAULTS.estadosOT;}
+// (v2026-12-09) OT del taller en 3 estados: Recibido → En reparación → Entregado
+var _OT_3=[{id:'recibido',label:'Recibido',color:'b-purple'},{id:'reparacion',label:'En reparación',color:'b-warn'},{id:'entregado',label:'Entregado',color:'b-ok'}];
+function _otEstado3(e){return (e==='diagnostico'||e==='listo')?'reparacion':(e||'recibido');}
+function getCfgEstadosOT(){return _OT_3;}
 function getCfgTiposOT(){return (S.config&&S.config.tiposOT)||_CFG_DEFAULTS.tiposOT;}
 function getCfgCategoriasInventario(){return (S.config&&S.config.categoriasInventario)||_CFG_DEFAULTS.categoriasInventario;}
 function getCfgUnidadesInventario(){return (S.config&&S.config.unidadesInventario)||_CFG_DEFAULTS.unidadesInventario;}
@@ -13021,22 +13027,6 @@ function modalEquipo(id){
     +'<div class="fg"><label>Categoría *</label><select id="eqCat">'+catOpts+'</select></div>'
     +'</div>'
 
-    // Origen del equipo
-    +'<div class="sec-hdr" style="margin-top:12px">📥 Origen del Equipo</div>'
-    +'<div class="row2">'
-    +'<div class="fg"><label>¿Cómo ingresó al sistema?</label><select id="eqOrigen">'
-      +'<option value="compra_local"'+(origen==='compra_local'?' selected':'')+'>🛒 Compra local</option>'
-      +'<option value="importacion"'+(origen==='importacion'?' selected':'')+'>🚢 Importación (China u otro país)</option>'
-      +'<option value="preexistente"'+(origen==='preexistente'?' selected':'')+'>📂 Ya existía (datos previos)</option>'
-    +'</select></div>'
-    +'<div class="fg"><label>País origen (si importado)</label><input id="eqPaisOrigen" value="'+(eq?esc(eq.paisOrigen||''):'')+'" placeholder="China, EEUU..."></div>'
-    +'</div>'
-    +'<div class="row3">'
-    +'<div class="fg"><label>Fecha ingreso</label><input type="date" id="eqFechaIng" value="'+(eq?(eq.fechaIngreso||''):'')+'"></div>'
-    +'<div class="fg"><label>Costo adquisición ($)</label><input type="number" step="0.01" id="eqCostoAdq" value="'+(eq?(eq.costoAdquisicion||''):'')+'"></div>'
-    +'<div class="fg"><label>No. Serie</label><input id="eqSerie" value="'+(eq?esc(eq.serie||''):'')+'"></div>'
-    +'</div>'
-
     // Ubicación actual
     +'<div class="sec-hdr" style="margin-top:12px">📍 Ubicación Actual</div>'
     +'<div class="row2">'
@@ -13061,15 +13051,34 @@ function modalEquipo(id){
     +'<div class="fg"><label>Modelo</label><input id="eqModelo" value="'+(eq?esc(eq.modelo||''):'')+'"></div>'
     +'<div class="fg"><label>Frecuencia mant.</label><select id="eqFreq">'+freqOpts+'</select></div>'
     +'</div>'
+    +'<div class="row2">'
+    +'<div class="fg"><label>Último mantenimiento</label><input type="date" id="eqUltimo" value="'+(eq?eq.ultimoMant||'':'')+'"></div>'
+    +'<div class="fg"></div>'
+    +'</div>'
+    // (v2026-12-09) Datos técnicos y de origen: opcionales, plegados
+    +'<details class="mas-datos" style="margin-top:10px;border:1px solid var(--border);border-radius:14px;padding:10px 12px"><summary style="cursor:pointer;font-weight:700;font-size:13px">➕ Más datos (opcional): origen, serie, costo, datos eléctricos</summary>'
+    +'<div class="sec-hdr" style="margin-top:12px">📥 Origen del Equipo</div>'
+    +'<div class="row2">'
+    +'<div class="fg"><label>¿Cómo ingresó al sistema?</label><select id="eqOrigen">'
+      +'<option value="compra_local"'+(origen==='compra_local'?' selected':'')+'>🛒 Compra local</option>'
+      +'<option value="importacion"'+(origen==='importacion'?' selected':'')+'>🚢 Importación (China u otro país)</option>'
+      +'<option value="preexistente"'+(origen==='preexistente'?' selected':'')+'>📂 Ya existía (datos previos)</option>'
+    +'</select></div>'
+    +'<div class="fg"><label>País origen (si importado)</label><input id="eqPaisOrigen" value="'+(eq?esc(eq.paisOrigen||''):'')+'" placeholder="China, EEUU..."></div>'
+    +'</div>'
+    +'<div class="row3">'
+    +'<div class="fg"><label>Fecha ingreso</label><input type="date" id="eqFechaIng" value="'+(eq?(eq.fechaIngreso||''):'')+'"></div>'
+    +'<div class="fg"><label>Costo adquisición ($)</label><input type="number" step="0.01" id="eqCostoAdq" value="'+(eq?(eq.costoAdquisicion||''):'')+'"></div>'
+    +'<div class="fg"><label>No. Serie</label><input id="eqSerie" value="'+(eq?esc(eq.serie||''):'')+'"></div>'
+    +'</div>'
+
     +'<div class="row3">'
     +'<div class="fg"><label>Unidades</label><input type="number" id="eqUnid" min="1" value="'+(eq?eq.unidades||1:1)+'"></div>'
     +'<div class="fg"><label>kW</label><input type="number" id="eqKw" step="0.1" value="'+(eq?eq.kw||'':'')+'"></div>'
     +'<div class="fg"><label>Voltaje (V)</label><input type="number" id="eqVolt" value="'+(eq?eq.voltaje||'':'')+'"></div>'
     +'</div>'
-    +'<div class="row2">'
-    +'<div class="fg"><label>Corriente (A)</label><input type="number" id="eqCurr" step="0.1" value="'+(eq?eq.corriente||'':'')+'"></div>'
-    +'<div class="fg"><label>Último mantenimiento</label><input type="date" id="eqUltimo" value="'+(eq?eq.ultimoMant||'':'')+'"></div>'
-    +'</div>'
+    +'<div class="row2"><div class="fg"><label>Corriente (A)</label><input type="number" id="eqCurr" step="0.1" value="'+(eq?eq.corriente||'':'')+'"></div><div class="fg"></div></div>'
+    +'</details>'
 
     +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">'
     +'<button class="btn btn-secondary" onclick="document.getElementById(\'modalEquipoDiv\').remove()">Cancelar</button>'
@@ -13288,8 +13297,9 @@ function registrarMantModal(eqId){
     ubLabel=cc?cc.nombre:'';
   }
   var tecOpts='<option value="">— Seleccionar —</option>';
+  var _ultTec=eq.ultimoTecnicoId||'';try{if(!_ultTec)_ultTec=localStorage.getItem('mf_ult_tec')||'';}catch(e){}
   m.tecnicos.filter(function(t){return t.activo!==false;}).forEach(function(t){
-    tecOpts+='<option value="'+t.id+'">'+esc(t.nombre)+'</option>';
+    tecOpts+='<option value="'+t.id+'"'+(t.id===_ultTec?' selected':'')+'>'+esc(t.nombre)+'</option>';
   });
   var hoy=mantHoy();
   (function(old){if(old)old.remove();})(document.getElementById('modalRegMant'));
@@ -13319,7 +13329,7 @@ function registrarMantModal(eqId){
     +'<button class="btn btn-primary" onclick="guardarRegistroMant(\''+eqId+'\')">✓ Guardar registro</button>'
     +'</div></div>';
   document.body.appendChild(div);
-  setTimeout(function(){var fi=document.getElementById('rmFecha');if(fi)fi.focus();},80);
+  setTimeout(function(){var fi=document.getElementById('rmObs');if(fi)fi.focus();},80);
 }
 
 function guardarRegistroMant(eqId){
@@ -13327,6 +13337,7 @@ function guardarRegistroMant(eqId){
   var m=mantData();
   var eq=m.equipos.find(function(e){return e.id===eqId;});
   if(!eq){toast('Equipo no encontrado',true);return;}
+  try{var _tSel=(document.getElementById('rmTecnico')||{}).value;if(_tSel){localStorage.setItem('mf_ult_tec',_tSel);eq.ultimoTecnicoId=_tSel;}}catch(e){}
   var fecha=(document.getElementById('rmFecha')||{}).value||'';
   var tecnicoId=(document.getElementById('rmTecnico')||{}).value||'';
   var obs=((document.getElementById('rmObs')||{}).value||'').trim();
@@ -13379,7 +13390,7 @@ var MOT_ESTILOS     = 'width:100%;padding:12px 13px;border-radius:8px;border:1px
 // Estados visibles para el portal
 var SOL_ESTADOS = {
   nueva:     {label:'📨 Recibida',        color:'#F59E0B'},
-  procesada: {label:'🔧 Asignada',        color:'#3B82F6'},
+  procesada: {label:'⚙️ En proceso',        color:'#3B82F6'},
   en_proceso:{label:'⚙️ En proceso',      color:'#8B5CF6'},
   finalizada:{label:'✅ Finalizada',       color:'#10B981'},
   rechazada: {label:'❌ No procede',       color:'#EF4444'}
@@ -13758,7 +13769,10 @@ function _renderSolicitudesList(docs, m) {
   var cFin       = docs.filter(function(d){return d.estado==='finalizada';}).length;
   var cRech      = docs.filter(function(d){return d.estado==='rechazada';}).length;
 
-  var filtrados = filtro==='todas' ? docs : docs.filter(function(d){return d.estado===filtro;});
+  // (v2026-12-09) 3 estados: Pendientes · En proceso (incluye "asignada") · Cerradas (finalizadas y no procede)
+  if(filtro==='procesada'||filtro==='finalizada'||filtro==='rechazada'){filtro=filtro==='procesada'?'en_proceso':'cerradas';S._solMantFiltro=filtro;}
+  var _grupoSol=function(e){return e==='nueva'?'nueva':(e==='procesada'||e==='en_proceso')?'en_proceso':'cerradas';};
+  var filtrados = filtro==='todas' ? docs : docs.filter(function(d){return _grupoSol(d.estado)===filtro;});
 
   function tabBtn(val, label, count) {
     var active = filtro===val;
@@ -13782,9 +13796,7 @@ function _renderSolicitudesList(docs, m) {
       if(sol.estado==='nueva'){
         acciones = '<button class="btn btn-primary btn-xs" data-id="'+sol.id+'" onclick="solMantProcesar(this.dataset.id)">⚙ Crear OT</button>'
           +' <button class="btn btn-danger btn-xs" data-id="'+sol.id+'" onclick="solMantRechazar(this.dataset.id)">✗ Rechazar</button>';
-      } else if(sol.estado==='procesada'){
-        acciones = '<button class="btn btn-secondary btn-xs" data-id="'+sol.id+'" onclick="solMantMarcarEstado(this.dataset.id,\'en_proceso\')">▶ En proceso</button>';
-      } else if(sol.estado==='en_proceso'){
+      } else if(sol.estado==='procesada'||sol.estado==='en_proceso'){
         acciones = '<button class="btn btn-primary btn-xs" data-id="'+sol.id+'" onclick="solMantMarcarEstado(this.dataset.id,\'finalizada\')">✓ Finalizar</button>';
       } else if(sol.estado==='finalizada'){
         acciones = '<span style="font-size:11px;color:var(--green)">✓ Completada</span>';
@@ -13807,10 +13819,9 @@ function _renderSolicitudesList(docs, m) {
   var tecPortalUrl = window.location.href.split('?')[0]+'?tecnico='+encodeURIComponent(S.empresa);
   content.innerHTML =
     '<div class="kpi-grid" style="margin-bottom:14px">'
-    +'<div class="kpi"><div class="kpi-lbl" style="color:var(--accent)">Nuevas</div><div class="kpi-val" style="color:var(--accent)">'+cNueva+'</div></div>'
-    +'<div class="kpi"><div class="kpi-lbl" style="color:#3B82F6">Asignadas</div><div class="kpi-val" style="color:#3B82F6">'+cProc+'</div></div>'
-    +'<div class="kpi"><div class="kpi-lbl" style="color:#8B5CF6">En proceso</div><div class="kpi-val" style="color:#8B5CF6">'+cEnProc+'</div></div>'
-    +'<div class="kpi"><div class="kpi-lbl" style="color:var(--green)">Finalizadas</div><div class="kpi-val" style="color:var(--green)">'+cFin+'</div></div>'
+    +'<div class="kpi"><div class="kpi-lbl" style="color:var(--accent)">Pendientes</div><div class="kpi-val" style="color:var(--accent)">'+cNueva+'</div></div>'
+    +'<div class="kpi"><div class="kpi-lbl" style="color:#3B82F6">En proceso</div><div class="kpi-val" style="color:#3B82F6">'+(cProc+cEnProc)+'</div></div>'
+    +'<div class="kpi"><div class="kpi-lbl" style="color:var(--green)">Cerradas</div><div class="kpi-val" style="color:var(--green)">'+(cFin+cRech)+'</div></div>'
     +'</div>'
     +'<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
     +'<span style="font-size:12px;color:var(--muted)">🔗 Portal solicitudes:</span>'
@@ -13824,11 +13835,9 @@ function _renderSolicitudesList(docs, m) {
     +'<button class="btn btn-secondary btn-sm" onclick="aplicarActualizacionesTec()">⟳ Aplicar finalizaciones</button>'
     +'</div>'
     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'
-    +tabBtn('nueva','🟡 Nuevas',cNueva)
-    +tabBtn('procesada','🔵 Asignadas',cProc)
-    +tabBtn('en_proceso','🟣 En proceso',cEnProc)
-    +tabBtn('finalizada','🟢 Finalizadas',cFin)
-    +tabBtn('rechazada','🔴 Rechazadas',cRech)
+    +tabBtn('nueva','🟡 Pendientes',cNueva)
+    +tabBtn('en_proceso','🔵 En proceso',cProc+cEnProc)
+    +tabBtn('cerradas','🟢 Cerradas',cFin+cRech)
     +tabBtn('todas','Todas',docs.length)
     +'<button class="btn btn-secondary btn-sm" style="margin-left:auto" onclick="_msCacheRemoto=null;renderMantSolicitudes()">↺ Actualizar</button>'
     +'</div>'
@@ -13905,7 +13914,7 @@ function solMantConfirmarOT(solId) {
     if(!m.ots)m.ots=[];
     m.ots.push(nuevaOT);
     markDirty('taller');saveData();
-    db.collection('solicitudesMant').doc(solId).update({estado:'procesada',otId:otId}).then(function(){
+    db.collection('solicitudesMant').doc(solId).update({estado:'en_proceso',otId:otId}).then(function(){
       var modal=document.getElementById('modalProcesarSol');if(modal)modal.remove();
       var tec=(m.tecnicos||[]).find(function(t){return t.id===tecId;});
       toast('✅ OT '+otId+' creada'+(tec?' — asignada a '+tec.nombre:'')+' · Prioridad: '+prioridad);
@@ -14766,7 +14775,7 @@ function modalTecnico(id){
     +'<div class="fg"><label>Nombre completo *</label><input id="tecNom" value="'+esc((t&&t.nombre)||'')+'" placeholder="Nombre y apellido"></div>'
     +'<div class="fg"><label>Teléfono</label><input id="tecTel" value="'+esc((t&&t.telefono)||'')+'" placeholder="7000-0000"></div>'
     +'</div>'
-    +'<div class="fg"><label>Especialidades * (puede tener varias)</label>'
+    +'<div class="fg"><label>Especialidades (opcional)</label>'
     +'<div onchange="document.getElementById(\'wrapChoferLink\').style.display=document.querySelector(\'.tec-rol[data-rol=conduccion]:checked\')?\'block\':\'none\'" style="background:var(--surface);padding:10px;border-radius:8px;border:1px solid var(--border);max-height:280px;overflow-y:auto">'
     +chkBlock(grupos.mant,'Mantenimiento','\ud83d\udd27')
     +chkBlock(grupos.taller,'Taller mec\u00e1nico','\ud83d\ude9a')
@@ -14795,7 +14804,10 @@ function guardarTecnico(id){
   document.querySelectorAll('.tec-rol:checked').forEach(function(cb){
     roles.push(cb.getAttribute('data-rol'));
   });
-  if(roles.length===0){toast('Marca al menos una especialidad',true);return;}
+  if(roles.length===0){ // (v2026-12-09) especialidad opcional: queda en todas las de mantenimiento
+    try{roles=getCfgCategoriasArea().filter(function(c){return (c.modulo||'mant')==='mant';}).map(function(c){return c.id;});}catch(e){}
+    if(!roles.length){toast('Marca al menos una especialidad',true);return;}
+  }
 
   var m=mantData();
   var datos={
@@ -15046,7 +15058,7 @@ function modalVerOT(otId){
     // Cierre
     +(puedeCerrar?'<div style="margin-top:14px;padding:14px;background:var(--surface2);border-radius:10px;border:1px solid var(--border)">'
       +'<div class="sec-hdr" style="margin-bottom:10px">Cerrar OT</div>'
-      +'<div class="row2"><div class="fg"><label>Código de confirmación (4 dígitos)</label>'
+      +'<div class="row2"><div class="fg"><label>Código de la tienda (opcional)</label>'
       +'<input type="text" id="otCodigo" maxlength="4" placeholder="0000" style="font-size:18px;text-align:center;font-family:monospace;letter-spacing:4px"></div>'
       +'<div class="fg" style="display:flex;align-items:flex-end"><button class="btn btn-primary" style="width:100%" onclick="mantCerrarOT(\''+otId+'\')">✓ Cerrar OT</button></div></div>'
       +'<div style="font-size:11px;color:var(--muted);margin-top:4px">El código lo provee el encargado del restaurante</div></div>':'')
@@ -15096,12 +15108,10 @@ function mantCerrarOT(otId){
   var m=mantData();
   var ot=m.ots.find(function(o){return o.id===otId;});
   if(!ot)return;
-  var codigo=(document.getElementById('otCodigo').value||'').trim();
-  if(!codigo){toast('Ingresa el código de confirmación',true);return;}
+  var codigo=((document.getElementById('otCodigo')||{}).value||'').trim();
+  // (v2026-12-09) El código de la tienda es opcional; si se escribe, se valida
   var centro=(S.centros||[]).find(function(c){return c.id===ot.centroId;});
-  var codigoValido=centro&&centro.codigoMant;
-  if(!codigoValido){toast('Este restaurante no tiene código de mantenimiento configurado',true);return;}
-  if(codigo!==centro.codigoMant){toast('Código incorrecto',true);return;}
+  if(codigo&&centro&&centro.codigoMant&&codigo!==centro.codigoMant){toast('Código incorrecto',true);return;}
   // Cerrar OT
   ot.estado='completada';
   ot.fechaCierre=mantHoy();
@@ -18073,7 +18083,8 @@ function renderTallerVehiculos(){
 
       rows+='<tr style="cursor:pointer" onclick="verFichaVehiculo(\''+v.id+'\')">'
         +'<td style="font-size:16px;text-align:center">'+semaforo+'</td>'
-        +'<td><strong>'+esc(v.placa||'—')+'</strong>'+(v.noEconomico?'<div style="font-size:10px;color:var(--muted)">Econ: '+esc(v.noEconomico)+'</div>':'')+'</td>'
+        +'<td><strong>'+esc(v.placa||'—')+'</strong>'+(v.noEconomico?'<div style="font-size:10px;color:var(--muted)">Econ: '+esc(v.noEconomico)+'</div>':'')
+          +(function(){var tc=_vehTocaServicio(v);return tc.length?'<div title="'+esc(tc.join(', '))+'" style="margin-top:4px;display:inline-block;font-size:10.5px;font-weight:700;color:#B45309;background:rgba(245,158,11,.15);border-radius:999px;padding:2px 8px">🔔 Toca: '+esc(tc[0])+(tc.length>1?' +'+(tc.length-1):'')+'</div>':'';})()+'</td>'
         +'<td><div style="font-weight:600">'+esc(v.marca||'—')+' '+esc(v.modelo||'')+'</div><div style="font-size:10px;color:var(--muted)">'+esc(v.tipo||'')+(v.anio?' · '+v.anio:'')+'</div></td>'
         +'<td>'+esc(v.ruta||'—')+'</td>'
         +'<td>'+esc(v.motorista||'—')+'</td>'
@@ -18423,7 +18434,6 @@ async function modalVehiculo(id){
     +'<div class="sec-hdr">🪪 Identificación del Vehículo</div>'
     +'<div class="row3">'
     +'<div class="fg"><label>Placa *</label><input id="vhPlaca" value="'+esc(g('placa'))+'" placeholder="C-123-456"></div>'
-    +'<div class="fg"><label>No. Económico / Interno</label><input id="vhNoEcon" value="'+esc(g('noEconomico'))+'" placeholder="Código interno"></div>'
     +'<div class="fg"><label>Estado</label><select id="vhEstado">'
     +'<option value="activo"'+((!v||g('estado')==='activo'||g('estado')==='')?' selected':'')+'>Activo</option>'
     +'<option value="baja"'+(g('estado')==='baja'?' selected':'')+'>De baja</option>'
@@ -18436,17 +18446,10 @@ async function modalVehiculo(id){
 
     +'<div class="row3">'
     +'<div class="fg"><label>Tipo de Vehículo</label><select id="vhTipo">'+optsTiposVehiculo(g('tipo'))+'</select></div>'
-    +'<div class="fg"><label>Color</label><input id="vhColor" value="'+esc(g('color'))+'" placeholder="BLANCO, ROJO..."></div>'
-    +'<div class="fg"><label>No. VIN / Chasis</label><input id="vhVin" value="'+esc(g('vin'))+'" placeholder="17 caracteres"></div></div>'
+    +'</div>'
 
     +'<div class="row3">'
     +'<div class="fg"><label>Km Actual</label><input type="number" id="vhKm" value="'+(v?(v.kmActual||v.kmActuales||0):0)+'" min="0" placeholder="0"></div>'
-    +'<div class="fg"><label>Ruta Asignada</label><select id="vhRutaId">'
-      +'<option value="">— Sin ruta asignada —</option>'
-      +((S.taller&&S.taller.rutas)||[]).map(function(rt){
-        return '<option value="'+rt.id+'"'+(g('rutaId')===rt.id?' selected':'')+'>'+esc(rt.nombre)+'</option>';
-      }).join('')
-    +'</select><div style="font-size:10px;color:var(--muted);margin-top:3px">Define en módulo Rutas</div></div>'
     +'<div class="fg"><label>Chofer Asignado</label><select id="vhChoferId">'
       +'<option value="">— Sin chofer asignado —</option>'
       +(S.usuarios||[]).filter(function(u){return u.rol==='chofer';}).map(function(u){
@@ -18456,6 +18459,21 @@ async function modalVehiculo(id){
       }).join('')
     +'</select><div style="font-size:10px;color:var(--muted);margin-top:3px">Crea usuarios con rol Chofer en módulo Usuarios</div></div></div>'
 
+    // (v2026-12-09) Ficha corta: lo demás es opcional y plegado
+    +'<details style="margin-top:12px;border:1px solid var(--border);border-radius:14px;padding:10px 12px"><summary style="cursor:pointer;font-weight:700;font-size:13px">➕ Más datos (opcional): código, color, VIN, ruta, últimos servicios</summary>'
+    +'<div class="row3">'
+    +'<div class="fg"><label>No. Económico / Interno</label><input id="vhNoEcon" value="'+esc(g('noEconomico'))+'" placeholder="Código interno"></div>'
+    +'<div class="fg"><label>Color</label><input id="vhColor" value="'+esc(g('color'))+'" placeholder="BLANCO, ROJO..."></div>'
+    +'<div class="fg"><label>No. VIN / Chasis</label><input id="vhVin" value="'+esc(g('vin'))+'" placeholder="17 caracteres"></div>'
+    +'</div>'
+    +'<div class="row2">'
+    +'<div class="fg"><label>Ruta Asignada</label><select id="vhRutaId">'
+      +'<option value="">— Sin ruta asignada —</option>'
+      +((S.taller&&S.taller.rutas)||[]).map(function(rt){
+        return '<option value="'+rt.id+'"'+(g('rutaId')===rt.id?' selected':'')+'>'+esc(rt.nombre)+'</option>';
+      }).join('')
+    +'</select><div style="font-size:10px;color:var(--muted);margin-top:3px">Define en módulo Rutas</div></div>'
+    +'<div class="fg"></div></div>'
     // Mantenimiento
     +'<div class="sec-hdr" style="margin-top:14px">🔧 Último Mantenimiento General</div>'
     +'<div class="row2">'
@@ -18482,6 +18500,8 @@ async function modalVehiculo(id){
     // Observaciones
     +'<div class="sec-hdr" style="margin-top:14px">📝 Observaciones / Estado General</div>'
     +'<div class="fg"><textarea id="vhObs" rows="3" placeholder="Estado general, documentación pendiente, fallas conocidas al momento del levantamiento...">'+esc(g('observaciones'))+'</textarea></div>'
+
+    +'</details>'
 
     +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;padding-top:12px;border-top:1px solid var(--border)">'
     +'<button class="btn btn-secondary" onclick="(function(_e){if(_e)_e.remove();})(document.getElementById(\'modalVehDiv\'))">Cancelar</button>'
@@ -19153,12 +19173,14 @@ function renderTallerOTs(){
     });
   }
 
+  try{var _mig=false;(tallerData().ots||[]).forEach(function(o){var n=_otEstado3(o.estado);if(n!==o.estado){o.estado=n;_mig=true;}});if(_mig){markDirty('taller');saveData();}}catch(e){}
   var estadoOpts='<option value="">Todos los estados</option>'+optsEstadosOT(S._tallerOTFiltro);
 
   document.getElementById('content').innerHTML=
     '<div class="info-box">💡 <strong>Cambio rápido de estado:</strong> selecciona el nuevo estado en cada OT directamente desde la tabla. '+(esAdmin?'<strong style="color:var(--accent)">Admin:</strong> puedes mover libremente entre estados.':'Como mecánico, solo puedes avanzar (no devolverte). Pide al admin si necesitas corregir.')+'</div>'
     +'<div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">'
       +'<button class="btn btn-primary" onclick="modalNuevaOT(\'\')">+ Nueva OT</button>'
+      +'<button class="btn btn-secondary" onclick="modalOTRapida()">⚡ Trabajo rápido</button>'
       +'<select onchange="S._tallerOTFiltro=this.value;renderTallerOTs()" style="max-width:220px">'+estadoOpts+'</select>'
     +'</div>'
     +'<div class="tbl-wrap"><table>'
@@ -19326,7 +19348,7 @@ function modalOT(id,vehIdPrefill){
     +'</div>'
     +'<div class="row2">'
       +'<div class="fg"><label>Fecha ingreso</label><input type="date" id="otFechaIn" value="'+(o?o.fechaIngreso||hoy:hoy)+'"></div>'
-      +'<div class="fg"><label>Fecha salida (si entregado)</label><input type="date" id="otFechaOut" value="'+(o?o.fechaSalida||'':'')+'"></div>'
+      +'<input type="hidden" id="otFechaOut" value="'+(o?o.fechaSalida||'':'')+'">'
     +'</div>'
     +'<div class="row2">'
       +'<div class="fg"><label>Mecánico</label><select id="otMec">'+mecOpts+'</select></div>'
@@ -19347,8 +19369,8 @@ function modalOT(id,vehIdPrefill){
 
     +'<div class="fg"><label>Notas / observaciones del trabajo</label><textarea id="otDiag" rows="2" placeholder="Notas adicionales, hallazgos, recomendaciones...">'+(o?esc(o.diagnostico||o.descripcion||''):'')+'</textarea></div>'
     +'<div class="row2">'
-      +'<div class="fg"><label>Mano de obra adicional ($)</label><input type="number" id="otManoObra" step="0.01" value="'+(o?o.manoObraExtra||0:0)+'" placeholder="Aparte de los servicios"></div>'
-      +'<div class="fg"><label>Costo repuestos ($)</label><input type="number" id="otRepuestos" step="0.01" value="'+(o?o.costoRepuestos||0:0)+'"></div>'
+      +'<input type="hidden" id="otManoObra" value="'+(o?o.manoObraExtra||0:0)+'">'
+      +'<div class="fg"><label>Otros costos: repuestos y mano de obra extra ($)</label><input type="number" id="otRepuestos" step="0.01" value="'+(o?(o.costoRepuestos||0)+(o.manoObraExtra||0):0)+'"></div>'
     +'</div>'
     +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">'
     +'<button class="btn btn-secondary" onclick="document.getElementById(\'modalOTDiv\').remove()">Cancelar</button>'
@@ -19413,6 +19435,63 @@ function otRenderServicios(){
   tot.innerHTML='Subtotal mano de obra (servicios): <span style="color:var(--accent);font-size:16px">$'+subtotal.toFixed(2)+'</span>';
 }
 
+// (v2026-12-09) Mantenimiento programado automático: con el km del reporte diario y la
+// frecuencia de cada servicio del catálogo, el vehículo avisa qué le toca.
+function _vehTocaServicio(v){
+  try{
+    var t=tallerData(), km=+(v.kmActuales||v.kmActual||0); if(!km)return [];
+    var hoy=Date.now(), out=[];
+    (t.servicios||[]).forEach(function(sv){
+      var fk=+sv.frecuenciaKm||0, fm=+sv.frecuenciaMeses||0; if(!fk&&!fm)return;
+      var ultKm=null, ultF=null;
+      (t.ots||[]).forEach(function(o){
+        if(o.vehiculoId!==v.id)return;
+        var hizo=(o.serviciosAplicados||[]).some(function(it){return it.servicioId===sv.id||(it.nombre&&it.nombre===sv.nombre);});
+        if(!hizo)return;
+        var k=+o.kmIngreso||0, f=o.fechaSalida||o.fechaIngreso||'';
+        if(k&&(ultKm===null||k>ultKm))ultKm=k; if(f&&(!ultF||f>ultF))ultF=f;
+      });
+      if(ultKm===null&&/aceite/i.test(sv.nombre||'')&&v.aceiteKm)ultKm=+v.aceiteKm;
+      if(!ultF&&/aceite/i.test(sv.nombre||'')&&v.aceiteFecha)ultF=v.aceiteFecha;
+      var toca=false;
+      if(fk&&ultKm!==null&&km-ultKm>=fk)toca=true;
+      if(fm&&ultF&&(hoy-new Date(ultF+'T12:00:00').getTime())/2629800000>=fm)toca=true;
+      if(toca)out.push(sv.nombre);
+    });
+    return out;
+  }catch(e){return [];}
+}
+function modalOTRapida(){
+  var t=tallerData();
+  var vOpts='<option value="">— Vehículo —</option>'+(t.vehiculos||[]).filter(function(v){return v.estado!=='baja';}).map(function(v){return '<option value="'+v.id+'">'+esc(v.placa+(v.marca?' · '+v.marca:''))+'</option>';}).join('');
+  var mecs=[];try{mecs=getTecnicosByArea('taller');}catch(e){}
+  if(!mecs.length)mecs=((S.mantenimiento&&S.mantenimiento.tecnicos)||[]).filter(function(x){return x.activo!==false;});
+  var mOpts='<option value="">— Mecánico —</option>'+mecs.map(function(m){return '<option value="'+m.id+'">'+esc(m.nombre)+'</option>';}).join('');
+  var d=document.createElement('div'); d.id='modalOTRapida'; d.className='modal open';
+  d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:300;display:flex;align-items:center;justify-content:center;padding:12px';
+  d.innerHTML='<div class="modal-box md"><div class="modal-hdr"><div class="modal-ttl">⚡ Trabajo rápido</div><button class="btn btn-secondary btn-sm" onclick="document.getElementById(\'modalOTRapida\').remove()">✕</button></div>'
+    +'<div class="fg"><label>Vehículo *</label><select id="qrVeh">'+vOpts+'</select></div>'
+    +'<div class="fg"><label>Mecánico *</label><select id="qrMec">'+mOpts+'</select></div>'
+    +'<div class="fg"><label>¿Qué hay que hacer? *</label><textarea id="qrDesc" rows="3" placeholder="Ej: cambiar pastillas de freno"></textarea></div>'
+    +'<div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn btn-secondary" onclick="document.getElementById(\'modalOTRapida\').remove()">Cancelar</button>'
+    +'<button class="btn btn-primary" onclick="guardarOTRapida()">✓ Crear OT</button></div></div>';
+  document.body.appendChild(d);
+}
+function guardarOTRapida(){
+  var vehId=(document.getElementById('qrVeh')||{}).value, mec=(document.getElementById('qrMec')||{}).value, desc=((document.getElementById('qrDesc')||{}).value||'').trim();
+  if(!vehId||!mec||!desc){toast('Completa vehículo, mecánico y descripción',true);return;}
+  var t=tallerData(); var veh=(t.vehiculos||[]).find(function(x){return x.id===vehId;});
+  var maxNum=(t.ots||[]).reduce(function(m,o){return Math.max(m,parseInt(o.numero)||0);},0);
+  var datos={id:genId(),creadoEn:Date.now(),numero:String(maxNum+1).padStart(4,'0'),vehiculoId:vehId,tipo:'correctivo',estado:'recibido',
+    fechaIngreso:localDate(new Date()),fechaSalida:null,mecanicoId:mec,kmIngreso:(veh&&(veh.kmActuales||veh.kmActual))||null,serviciosAplicados:[],
+    descripcion:desc.slice(0,80),diagnostico:desc,manoObraServicios:0,manoObraExtra:0,manoObra:0,costoRepuestos:0,costoTotal:0};
+  if(!t.ots)t.ots=[]; t.ots.push(datos);
+  logAction('CREAR','taller','OT-'+datos.numero+' (rápida) · '+(veh?veh.placa:''));
+  try{tjCrearDesdeOT(datos,veh);}catch(e){}
+  markDirty('taller'); saveData();
+  var m=document.getElementById('modalOTRapida'); if(m)m.remove();
+  renderTallerOTs(); toast('✓ OT-'+datos.numero+' creada');
+}
 function guardarOT(id){
   var vehId=document.getElementById('otVeh').value;
   if(!vehId){toast('Selecciona un vehículo',true);return;}
@@ -19422,7 +19501,7 @@ function guardarOT(id){
     toast('Agrega al menos un servicio del catálogo o describe el trabajo en notas',true);return;
   }
   var t=tallerData();
-  var manoObraExtra=parseFloat(document.getElementById('otManoObra').value)||0;
+  var manoObraExtra=0; // (v2026-12-09) un solo campo de otros costos
   var repuestos=parseFloat(document.getElementById('otRepuestos').value)||0;
   var manoObraServicios=serviciosAplicados.reduce(function(s,it){return s+(parseFloat(it.precio)||0);},0);
   var manoObraTotal=manoObraServicios+manoObraExtra;
@@ -19433,8 +19512,8 @@ function guardarOT(id){
     vehiculoId:vehId,
     tipo:document.getElementById('otTipo').value,
     estado:document.getElementById('otEstado').value,
-    fechaIngreso:document.getElementById('otFechaIn').value,
-    fechaSalida:document.getElementById('otFechaOut').value||null,
+    fechaIngreso:document.getElementById('otFechaIn').value||localDate(new Date()),
+    fechaSalida:(document.getElementById('otEstado').value==='entregado')?(document.getElementById('otFechaOut').value||localDate(new Date())):null,
     mecanicoId:document.getElementById('otMec').value||null,
     kmIngreso:parseInt(document.getElementById('otKm').value)||null,
     serviciosAplicados:serviciosAplicados,
@@ -19668,6 +19747,13 @@ function modalServicio(id){
       +'<div class="fg"><label>Nombre del servicio *</label><input id="srvNom" value="'+(s?esc(s.nombre):'')+'" placeholder="Ej: Cambio de aceite y filtro"></div>'
       +'<div class="fg"><label>Categoría *</label><select id="srvCat">'+catOpts+'</select></div>'
     +'</div>'
+    +'<div class="row2">'
+      +'<div class="fg"><label>Frecuencia (km)</label><input type="number" id="srvFrecKm" min="0" value="'+(s?(s.frecuenciaKm||0):0)+'" placeholder="Ej: 5000"></div>'
+      +'<div class="fg"><label>Frecuencia (meses)</label><input type="number" id="srvFrecMes" min="0" value="'+(s?(s.frecuenciaMeses||0):0)+'" placeholder="Ej: 6"></div>'
+    +'</div>'
+    +'<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Si llenas ambos, dispara lo que ocurra primero (ej: "5000 km o 6 meses")</div>'
+    +'<div class="fg"><label>Precio base ($)</label><input type="number" step="0.01" id="srvPrecio" value="'+(s?(s.precio||0):0)+'"></div>'
+    +'<details style="margin-top:10px;border:1px solid var(--border);border-radius:14px;padding:10px 12px"><summary style="cursor:pointer;font-weight:700;font-size:13px">➕ Más datos (opcional): tipo, tiempo, descripción</summary>'
     +'<div class="fg"><label>Descripción detallada</label>'
       +'<textarea id="srvDesc" rows="3" placeholder="Ej: Drenar aceite usado, reemplazar filtro, rellenar con aceite nuevo. Incluye revisión visual de fugas y nivel de fluidos.">'+(s?esc(s.descripcion||''):'')+'</textarea>'
       +'<div style="font-size:11px;color:var(--muted);margin-top:4px">Útil para describir servicios compuestos como "Servicio de primer nivel" que incluyen cambio de aceite, engrase, regulación de frenos, revisión de luces, etc.</div>'
@@ -19680,12 +19766,7 @@ function modalServicio(id){
       +'</select></div>'
       +'<div class="fg"><label>Tiempo estimado (horas)</label><input type="number" step="0.1" min="0" id="srvHr" value="'+(s?(s.tiempoHr||0):0)+'"></div>'
     +'</div>'
-    +'<div class="row2">'
-      +'<div class="fg"><label>Frecuencia (km)</label><input type="number" id="srvFrecKm" min="0" value="'+(s?(s.frecuenciaKm||0):0)+'" placeholder="Ej: 5000"></div>'
-      +'<div class="fg"><label>Frecuencia (meses)</label><input type="number" id="srvFrecMes" min="0" value="'+(s?(s.frecuenciaMeses||0):0)+'" placeholder="Ej: 6"></div>'
-    +'</div>'
-    +'<div style="font-size:11px;color:var(--muted);margin-bottom:8px">Si llenas ambos, dispara lo que ocurra primero (ej: "5000 km o 6 meses")</div>'
-    +'<div class="fg"><label>Precio base ($)</label><input type="number" step="0.01" id="srvPrecio" value="'+(s?(s.precio||0):0)+'"></div>'
+    +'</details>'
     +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">'
     +'<button class="btn btn-secondary" onclick="document.getElementById(\'modalSrvDiv\').remove()">Cancelar</button>'
     +'<button class="btn btn-primary" onclick="guardarServicio(\''+(id||'')+'\')">✓ Guardar</button></div></div>';
@@ -20354,6 +20435,8 @@ function choferRenderReporte(veh){
       +'<input type="number" id="choferGal" step="0.01" min="0" placeholder="0.00">'
       +'<div style="font-size:11px;color:var(--muted);margin-top:3px">Solo si hoy cargaste combustible</div></div>'
       +'</div>'
+      +'<div class="fg"><label>¿Cuánto pagaste de combustible? (opcional, $)</label>'
+      +'<input type="number" id="choferCosto" step="0.01" min="0" placeholder="0.00"></div>'
       +'<div class="fg"><label>Observaciones (opcional)</label>'
       +'<textarea id="choferObs" rows="2" placeholder="Notas sobre el día, desvíos, paradas extra..."></textarea></div>'
       +'<div style="display:flex;gap:10px;margin-top:10px">'
@@ -20425,7 +20508,8 @@ function choferGuardarReporte(vehId){
   var rutaAsig=null;
   if(veh.rutaId&&t.rutas)rutaAsig=t.rutas.find(function(r){return r.id===veh.rutaId;});
   var precio=getPrecioGasolina();
-  var costoCombustible=gal*precio;
+  var _costoReal=parseFloat((document.getElementById('choferCosto')||{}).value)||0;
+  var costoCombustible=_costoReal>0?_costoReal:gal*precio;
 
   // Variación vs ruta estimada
   var varKm=null,varGal=null;
@@ -20459,7 +20543,7 @@ function choferGuardarReporte(vehId){
   veh.ultimoKmReporte=hoy;
 
   // Si cargó combustible, crear también registro en tabla combustible
-  if(gal>0){
+  if(gal>0||_costoReal>0){
     t.combustible.push({
       id:'cb_'+Date.now().toString(36),
       vehiculoId:vehId,
@@ -20781,12 +20865,10 @@ function _renderTallerSolLista(docs){
       var fotoBtn=(sol.fotos&&sol.fotos.length)?'<button class="btn btn-secondary btn-xs" data-id="'+sol.id+'" onclick="tallerSolVerFoto(this.dataset.id)" title="Ver fotos">📷 '+sol.fotos.length+'</button> ':'';
       var acciones='';
       if(est==='nueva'){
-        acciones='<button class="btn btn-primary btn-xs" data-id="'+sol.id+'" onclick="tallerSolModalAsignar(this.dataset.id)">⚙ Asignar</button>'
+        acciones='<button class="btn btn-primary btn-xs" data-id="'+sol.id+'" onclick="tallerSolModalAsignar(this.dataset.id)">✓ Aprobar y crear OT</button>'
           +' <button class="btn btn-danger btn-xs" data-id="'+sol.id+'" onclick="tallerSolRechazar(this.dataset.id)">✗ Rechazar</button>';
-      } else if(est==='asignada'){
-        acciones='<button class="btn btn-secondary btn-xs" data-id="'+sol.id+'" onclick="tallerSolAvanzar(this.dataset.id,\'en_proceso\')">▶ En proceso</button>';
-      } else if(est==='en_proceso'){
-        acciones='<button class="btn btn-primary btn-xs" data-id="'+sol.id+'" onclick="tallerSolAvanzar(this.dataset.id,\'finalizada\')">✓ Finalizar</button>';
+      } else if(est==='asignada'||est==='en_proceso'){
+        acciones='<button class="btn btn-secondary btn-xs" onclick="goTab(\'taller_ots\')">📋 Ver en Órdenes'+(sol.otNumero?' · OT-'+sol.otNumero:'')+'</button>';
       } else if(est==='finalizada'){
         acciones='<span style="font-size:11px;color:var(--green)">✓ Completada</span>';
       } else {
@@ -20809,10 +20891,9 @@ function _renderTallerSolLista(docs){
   var portalUrl=window.location.href.split('?')[0]+'?motorista='+encodeURIComponent(S.empresa);
   content.innerHTML=
     '<div class="kpi-grid" style="margin-bottom:14px">'
-    +'<div class="kpi"><div class="kpi-lbl" style="color:var(--accent)">Nuevas</div><div class="kpi-val" style="color:var(--accent)">'+(counts.nueva||0)+'</div></div>'
-    +'<div class="kpi"><div class="kpi-lbl" style="color:#3B82F6">Asignadas</div><div class="kpi-val" style="color:#3B82F6">'+(counts.asignada||0)+'</div></div>'
-    +'<div class="kpi"><div class="kpi-lbl" style="color:#8B5CF6">En proceso</div><div class="kpi-val" style="color:#8B5CF6">'+(counts.en_proceso||0)+'</div></div>'
-    +'<div class="kpi"><div class="kpi-lbl" style="color:var(--green)">Finalizadas</div><div class="kpi-val" style="color:var(--green)">'+(counts.finalizada||0)+'</div></div>'
+    +'<div class="kpi"><div class="kpi-lbl" style="color:var(--accent)">Por aprobar</div><div class="kpi-val" style="color:var(--accent)">'+(counts.nueva||0)+'</div></div>'
+    +'<div class="kpi"><div class="kpi-lbl" style="color:#3B82F6">Con OT</div><div class="kpi-val" style="color:#3B82F6">'+((counts.asignada||0)+(counts.en_proceso||0))+'</div></div>'
+    +'<div class="kpi"><div class="kpi-lbl" style="color:var(--green)">Cerradas</div><div class="kpi-val" style="color:var(--green)">'+((counts.finalizada||0)+(counts.rechazada||0))+'</div></div>'
     +'</div>'
     +'<div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
     +'<span style="font-size:12px;color:var(--muted)">🚛 Portal motoristas:</span>'
@@ -20872,13 +20953,24 @@ function tallerSolModalAsignar(solId){
 function tallerSolConfAsignar(solId){
   var mecId=(document.getElementById('tallerSolMec')||{}).value||'';
   firebase.firestore().collection('solicitudesTaller').doc(solId)
-    .update({estado:'asignada', mecanicoId:mecId||null}).then(function(){
+    .update({estado:'en_proceso', mecanicoId:mecId||null}).then(function(){
       var old=document.getElementById('tallerSolAsigMod');if(old)old.remove();
-      toast('✅ Solicitud asignada');
       loadBadges();
-      // Crear en Trabajos Pendientes
+      // (v2026-12-09) Aprobar = crear la OT; el avance se sigue en Órdenes
       firebase.firestore().collection('solicitudesTaller').doc(solId).get().then(function(doc){
-        if(doc.exists) tjCrearDesdeSolicitud(Object.assign({id:doc.id},doc.data()));
+        if(!doc.exists)return; var sd=Object.assign({id:doc.id},doc.data());
+        try{
+          var t=tallerData(); if(!t.ots)t.ots=[];
+          var maxNum=t.ots.reduce(function(m,o){return Math.max(m,parseInt(o.numero)||0);},0);
+          var desc=String(sd.descripcion||sd.problema||sd.tipo||'Revisión solicitada por motorista');
+          var ot={id:genId(),creadoEn:Date.now(),numero:String(maxNum+1).padStart(4,'0'),vehiculoId:sd.vehiculoId||'',tipo:'correctivo',estado:'recibido',
+            fechaIngreso:localDate(new Date()),fechaSalida:null,mecanicoId:mecId||null,serviciosAplicados:[],descripcion:('[Solicitud] '+desc).slice(0,80),diagnostico:desc,
+            manoObraServicios:0,manoObraExtra:0,manoObra:0,costoRepuestos:0,costoTotal:0,solicitudRemotaId:solId};
+          t.ots.push(ot); markDirty('taller'); saveData();
+          firebase.firestore().collection('solicitudesTaller').doc(solId).update({otId:ot.id,otNumero:ot.numero}).catch(function(){});
+          toast('✅ Aprobada · OT-'+ot.numero+' creada');
+        }catch(e){ toast('✅ Solicitud aprobada'); }
+        try{tjCrearDesdeSolicitud(sd);}catch(e){}
       });
       _tsCacheRemoto=null;
       renderTallerSolicitudes();
@@ -23547,7 +23639,7 @@ function renderTallerCombustible(){
     +'</div>'
     +'<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">'
     +'<div style="font-weight:700;font-size:14px">Registros de combustible</div>'
-    +'<button class="btn btn-primary" onclick="nuevoCombustible()" '+disabledBtn+'>+ Nuevo Registro</button></div>'
+    +'<span style="font-size:12px;color:var(--muted)">Se llena solo con el reporte diario de kilometraje. <a href="#" onclick="nuevoCombustible();return false" style="color:var(--muted)">Registro manual</a></span></div>'
     +'<div class="card" style="padding:10px;margin-bottom:10px"><div class="row3" style="gap:8px">'
     +'<div class="fg" style="margin:0"><label>Vehículo</label><select onchange="S._filtCombVeh=this.value;renderTallerCombustible()">'+vehOpts+'</select></div>'
     +'<div class="fg" style="margin:0"><label>Desde</label><input type="date" value="'+esc(filtroDesde)+'" onchange="S._filtCombDesde=this.value;renderTallerCombustible()"></div>'
