@@ -4656,7 +4656,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
           marcacionesQ[empId][r.fecha].push(r);
         });
         var _tRes = paTardanzasEmp(empId, marcacionesQ);
-        var _tardsQ = _tRes.dias.map(function(d){ return { fecha: d.fecha, mins: d.minsTarde }; });
+        var _tardsQ = _tRes.dias.map(function(d){ return { fecha: d.fecha, mins: d.minsTarde, minsTotal: d.minsTotal, tolerancia: d.tolerancia, horaReal: d.horaReal, horaEntrada: d.horaEntrada, descHrs: Math.ceil(d.minsTarde/60) }; });
         _tardsQ.sort(function(a,b){ return a.fecha<b.fecha?-1:1; });
 
         // AP ya generada esta quincena → no duplicar
@@ -4668,9 +4668,7 @@ function paAutoRegistrarHorasExtra(salidaDocData, entradaTipo, callback) {
         if (_tardsQ.length >= 4 && !_yaAP) {
           var _bloque   = _tardsQ.slice(0, 4);
           var _totalHrs = _bloque.reduce(function(s,t){ return s + Math.ceil(t.mins/60); }, 0);
-          var _det = _bloque.map(function(t){
-            return t.fecha + ' (' + t.mins + ' min, ' + Math.ceil(t.mins/60) + 'h)';
-          }).join('; ');
+          var _det = 'Detalle de las llegadas tarde:\n' + _paDetalleTardanzasTexto(_bloque);
           // Reclamo atómico antes de escribir — evita que dos ejecuciones
           // casi simultáneas (doble tap, reintento de red) generen dos
           // AP para el mismo empleado+quincena. Mismo patrón que ya
@@ -4924,6 +4922,23 @@ function _toleranciaDeEmp(emp, dayOfWeek) {
 
 
 
+// (v2026-12-10) Detalle de cada tardanza para la Acción de Personal:
+// fecha · hora de entrada · hora a la que entró · minutos de retraso · horas descontadas
+function _paDetalleTardanzasTexto(dias){
+  return (dias||[]).map(function(d){
+    var f = d.fecha ? (typeof paFechaCorta==='function' ? paFechaCorta(d.fecha) : d.fecha) : '?';
+    var real = d.horaReal || '—';
+    var mins = (d.minsTotal != null ? d.minsTotal : (d.minsTarde != null ? d.minsTarde : d.mins));
+    var prog = d.horaEntrada || '';
+    if (!prog && real && real.indexOf(':') > 0 && mins != null) {
+      var rm = parseInt(real.split(':')[0],10)*60 + parseInt(real.split(':')[1],10) - Number(mins) - Number(d.tolerancia||0);
+      if (rm >= 0) prog = String(Math.floor(rm/60)).padStart(2,'0') + ':' + String(rm%60).padStart(2,'0');
+    }
+    var h = d.descHrs != null ? d.descHrs : (mins != null ? Math.ceil(Number(mins)/60) : '?');
+    return f + ': hora de entrada ' + (prog || '—') + ', entró a las ' + real + ', ' + (mins != null ? mins : '?') + ' min de retraso'
+      + (d.tolerancia ? ' (' + d.tolerancia + ' min de tolerancia ya descontados)' : '') + ' → ' + h + ' h descontada(s)';
+  }).join('\n');
+}
 function _tardDescuentoHrs(minsTarde) {
   if (minsTarde <= 0)   return 0;
   if (minsTarde <= 30)  return 1;   // hasta 30 min → 1 hora descuento
@@ -5028,7 +5043,7 @@ function paTardanzasEmp(empId, marcaciones, horaEntradaStr, permisosJustificados
       var minsNetos = minsTarde - tolMin; // neto: desde que vence la tolerancia
       var descHrs = _tardDescuentoHrs(minsNetos);
       var horaRealStr = String(_hmsES.horas).padStart(2,'0') + ':' + String(_hmsES.minutos).padStart(2,'0');
-      result.dias.push({ fecha:fecha, minsTarde:minsNetos, descHrs:descHrs, horaReal:horaRealStr });
+      result.dias.push({ fecha:fecha, minsTarde:minsNetos, minsTotal:minsTarde, tolerancia:tolMin, descHrs:descHrs, horaReal:horaRealStr, horaEntrada:_eHor2.horaEntrada });
       result.totalTard++;
       result.totalDescHrs += descHrs;
     }
@@ -5177,8 +5192,8 @@ function paMostrarWarningTardanzas(tard) {
         concepto:       'Descuento de Día y Séptimo por tardanzas acumuladas',
         justificacion:  'El empleado acumuló ' + tard.totalTard + ' llegadas tardías en la quincena del '
           + q.desde + ' al ' + q.hasta + '. Conforme al reglamento interno, la 5ª tardanza genera '
-          + 'Descuento de Día y Séptimo. Total de horas descontadas por tardanzas: '
-          + (tard.totalDescHrs || 0).toFixed(2) + ' hrs.',
+          + 'Descuento de Día y Séptimo.\nDetalle de las llegadas tarde:\n' + _paDetalleTardanzasTexto(tard.dias)
+          + '\nTotal de horas descontadas por tardanzas (suma de cada día): ' + (tard.totalDescHrs || 0).toFixed(2) + ' hrs.',
         quincenaDesde:  q.desde,
         quincenaHasta:  q.hasta,
         totalTardanzas: tard.totalTard,
@@ -8253,7 +8268,7 @@ function paGenerarAccionPersonal(empId, empNombre, empCargo, fecha) {
     // Explicación
     +'<table style="width:100%;border-collapse:collapse;margin-bottom:8px"><tr>'
     +'<td style="border:1px solid #bbb;padding:4px 8px;font-size:11px;font-weight:700;background:#f5f5f5;white-space:nowrap;width:1%">EXPLICACION:</td>'
-    +'<td style="border:1px solid #bbb;padding:6px 8px;font-size:11px;min-height:48px;vertical-align:top">'+esc(exp)+'</td>'
+    +'<td style="border:1px solid #bbb;padding:6px 8px;font-size:11px;min-height:48px;vertical-align:top;white-space:pre-line">'+esc(exp)+'</td>'
     +'</tr></table>'
 
     // Nivelación/Ascenso
@@ -8642,6 +8657,12 @@ function paAdminAcciones(content) {
 }
 
 // ── Imprimir / ver documento AP ──────────────────────────────
+function _paMotivoConDetalle(ap, m){
+  m = String(m || '');
+  if (ap && ap.diasDetalle && ap.diasDetalle.length && m.indexOf('hora de entrada') < 0)
+    m += '\nDetalle de las llegadas tarde:\n' + _paDetalleTardanzasTexto(ap.diasDetalle);
+  return m;
+}
 function paImprimirAP(apId) {
   var ap = window._paAPMap && window._paAPMap[apId];
   if (!ap) { paToast('No se encontró la AP', true); return; }
@@ -8653,7 +8674,7 @@ function paImprimirAP(apId) {
     fecha:  ap.fecha || ap.fechaInicio || ap.fechaEmision || '',
     salarioActual: (ap.salarioActual!=null?ap.salarioActual:null),
     salarioNuevo:  (ap.salarioNuevo!=null?ap.salarioNuevo:null),
-    motivo: ap.justificacion || ap.concepto || ap.motivo || (
+    motivo: _paMotivoConDetalle(ap, ap.justificacion || ap.concepto || ap.motivo || (
         ap.tipo==='AMONESTACION_TARDANZA'
           ? 'Llegada tardía el '+(ap.fecha||'—')+' con '+(ap.minutosRetraso||0)+' minutos de retraso. Descuento de '+(ap.horasDescuento||'—')+' hora(s) de jornada según cálculo del sistema.'
         : ap.tipo==='DESCUENTO_DIA_SEPTIMO' && ap.origenTardanzas
@@ -8662,7 +8683,7 @@ function paImprimirAP(apId) {
           ? 'Tardanzas acumuladas: '+ap.totalTardanzas+' en quincena '+ap.quincenaDesde+' al '+ap.quincenaHasta+'. Total a descontar: '+ap.totalDescHrs+'h.'
         : ap.tipo==='INCAPACIDAD'
           ? 'Incapacidad del '+ap.fechaInicio+' al '+ap.fechaFin+' ('+ap.dias+' días). '+ap.motivo
-        : '')
+        : ''))
   };
   // Seleccionar opción correcta según tipo
   // Mapear tipo de AP a opción del formulario correcta
@@ -8816,7 +8837,7 @@ function paGenerarAPsHistoricas() {
         if (!_tRes.dias.length) return;
         porEmp[empId] = {
           nombre: empObj.nombre || '', cargo: empObj.cargo || '',
-          tardanzas: _tRes.dias.map(function(d){ return { fecha: d.fecha, mins: d.minsTarde }; })
+          tardanzas: _tRes.dias.map(function(d){ return { fecha: d.fecha, mins: d.minsTarde, minsTotal: d.minsTotal, tolerancia: d.tolerancia, horaReal: d.horaReal, horaEntrada: d.horaEntrada, descHrs: Math.ceil(d.minsTarde/60) }; })
         };
       });
 
@@ -8837,7 +8858,7 @@ function paGenerarAPsHistoricas() {
         // Tomar las primeras 4 para la amonestación
         var bloque    = tards.slice(0, 4);
         var totalHrs  = bloque.reduce(function(s,t){ return s + Math.ceil(t.mins/60); }, 0);
-        var detalle   = bloque.map(function(t){ return t.fecha + ' (' + t.mins + ' min)'; }).join('; ');
+        var detalle   = '\n' + _paDetalleTardanzasTexto(bloque);
         var ultimaFecha = bloque[bloque.length-1].fecha;
 
         // Mismo reclamo atómico que usa el generador en tiempo real
@@ -9028,8 +9049,7 @@ function paCargarAPs(tipo) {
         if (ap.quincenaDesde) detalleHtml += '<div style="font-size:10px;color:var(--muted);margin-top:2px">Quincena: '+paFechaCorta(ap.quincenaDesde)+' al '+(ap.quincenaHasta?paFechaCorta(ap.quincenaHasta):'?')+(ap.totalTardanzas?' · '+ap.totalTardanzas+' tard.':'')+(ap.horasDescuento?' · −'+ap.horasDescuento+'h':'')+'</div>';
         if ((ap.tipo==='TARDANZAS'||ap.tipo==='AMONESTACION_TARDANZA'||ap.tipo==='DESCUENTO_DIA_SEPTIMO') && ap.diasDetalle && ap.diasDetalle.length) {
           detalleHtml += '<div style="font-size:10px;color:var(--muted);margin-top:4px">';
-          ap.diasDetalle.slice(0,4).forEach(function(d){ detalleHtml+='<span style="margin-right:6px">'+paFechaCorta(d.fecha)+' (+'+(d.minsTarde||d.mins||'?')+'min)</span>'; });
-          if (ap.diasDetalle.length>4) detalleHtml+='<span>+'+(ap.diasDetalle.length-4)+' más</span>';
+          detalleHtml += esc(_paDetalleTardanzasTexto(ap.diasDetalle)).replace(/\n/g,'<br>');
           detalleHtml += '</div>';
         }
         if (ap.tipo==='FALTA_INJUSTIFICADA') detalleHtml += '<div style="margin-top:4px;font-size:11px;color:var(--muted)">Fecha: '+(ap.fecha?paFechaCorta(ap.fecha):'—')+'</div>';
@@ -13083,7 +13103,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-08-E';
+var PA_VERSION = 'v2026-12-10-A';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
