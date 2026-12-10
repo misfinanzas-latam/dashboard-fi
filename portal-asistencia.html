@@ -13135,7 +13135,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-10-C';
+var PA_VERSION = 'v2026-12-10-D';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -13826,7 +13826,7 @@ window.addEventListener('DOMContentLoaded', function() {
       }
     } catch(e) { _MC_DIA = {}; }
   }
-  var _PC_COLS = { paMarcaciones:'mc', paIncapacidades:'inc', paVacaciones:'vac', paCanjes:'cj', paAccionesPersonal:'ap' };
+  var _PC_COLS = { paMarcaciones:'mc', paIncapacidades:'inc', paVacaciones:'vac', paCanjes:'cj', paAccionesPersonal:'ap', paNotificaciones:'nt' };
   function _pcCache(nombre, key, ttl, fn){
     var c = _PC_CACHE[nombre];
     if (c && c.key === key && (Date.now() - c.ts) < ttl) return c.p;
@@ -13850,20 +13850,23 @@ window.addEventListener('DOMContentLoaded', function() {
   })();
 
   function _hor_fmt(m){ return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); }
+  var _PC_SUAVE = false;   // (v2026-12-10) tras resolver un pendiente: no recargar todo del servidor
   function _precierre(desde, hasta){
     var E = PA.empresa, hoy = paHoy();
-    var S = { source:'server' };
+    var suave = _PC_SUAVE; _PC_SUAVE = false;
+    var S = suave ? undefined : { source:'server' };
+    if (!suave) delete _PC_CACHE.nt;
     var ini;
-    return _refrescarCierres(true).then(function(){
+    return _refrescarCierres(!suave).then(function(){
       ini = _inicioRevision(desde);
       return Promise.all([
-        paDb.collection('paHorasExtra').where('empresa','==',E).where('estado','==','pendiente').get(S),
+        paDb.collection('paHorasExtra').where('empresa','==',E).where('estado','==','pendiente').get(S),   // suave: pasa por el sello (copia del teléfono si no cambió)
         _pcMarcRango(E, ini, hasta, S),
         _pcCache('inc', E, 5*60000, function(){ return paDb.collection('paIncapacidades').where('empresa','==',E).get()  /* (C-20) sello: copia del teléfono si la lista no cambió */; }),
         _pcCache('vac', E, 5*60000, function(){ return paDb.collection('paVacaciones').where('empresa','==',E).get()  /* (C-20) sello: copia del teléfono si la lista no cambió */; }),
         _pcCache('cj',  E, 5*60000, function(){ return paDb.collection('paCanjes').where('empresa','==',E).get()  /* (C-20) sello: copia del teléfono si la lista no cambió */; }),
         _pcCache('ap',  E, 5*60000, function(){ return paDb.collection('paAccionesPersonal').where('empresa','==',E).get()  /* (C-20) sello: copia del teléfono si la lista no cambió */; }),
-        paDb.collection('paNotificaciones').where('empresa','==',E).where('estado','==','pendiente').get(S).catch(function(){ return { forEach:function(){} }; }),
+        _pcCache('nt', E, 2*60000, function(){ return paDb.collection('paNotificaciones').where('empresa','==',E).where('estado','==','pendiente').get({ source:'server' }); }).catch(function(){ return { forEach:function(){} }; }),
         (typeof _paCargarAutorizaciones === 'function' ? _paCargarAutorizaciones() : Promise.resolve({ sol:[], aj:[] })).catch(function(){ return { sol:[], aj:[] }; })
       ]);
     }).then(function(r){
@@ -14148,7 +14151,7 @@ window.addEventListener('DOMContentLoaded', function() {
       + '<div style="flex:1;min-width:180px"><div style="font-weight:800;font-size:15px">Pendientes de gestión — todas las fechas</div>'
       + '<div style="font-size:11.5px;color:var(--muted)">Reporte ' + res.desde + ' al ' + res.hasta + ' · solicitudes y acciones de personal de cualquier fecha; marcaciones y ausencias desde ' + res.ini + ' · '
       + (res.total ? '<b style="color:#f85149">' + res.total + ' pendiente(s)</b> — el reporte no se genera hasta resolverlos' : '<b style="color:#3fb950">Todo resuelto</b>') + '</div></div>'
-      + _btn('🔄 Actualizar', '_paPcRefrescar()') + _btn('Cerrar', '_paPcCerrar()')
+      + _btn('🔄 Actualizar', '_paPcRefrescar(true)') + _btn('Cerrar', '_paPcCerrar()')
       + '</div><div style="overflow:auto;padding:10px 14px 16px">';
     orden.forEach(function(k){
       var c = res.cats[k], n = c.items.length;
@@ -14178,7 +14181,7 @@ window.addEventListener('DOMContentLoaded', function() {
     return _precierre(desde, hasta).then(_renderPanel).catch(function(e){ paToast('Error en revisión: ' + e.message, true); });
   }
   window._paAbrirPrecierre = _abrirPanel;
-  window._paPcRefrescar = function(){ if (_ultimo) _abrirPanel(_ultimo.desde, _ultimo.hasta); };
+  window._paPcRefrescar = function(forzar){ if (!_ultimo) return; _PC_SUAVE = !forzar; _abrirPanel(_ultimo.desde, _ultimo.hasta); };
   window._paPcCerrar = function(){
     var o = document.getElementById('paPrecierreOv'); if (o) o.remove();
     if (typeof paAdminTab === 'function') paAdminTab('reporte');
