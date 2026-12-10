@@ -22145,7 +22145,12 @@ function renderTallerReportesChoferes(){
   if(S._rdcFiltroDesde&&S._rdcFiltroDesde<_cds)S._rdcTodo=true;   // pidió fechas más viejas: traer todo
   if(!S._rdcTodo){_rdcQ=_rdcQ.where('fecha','>=',_cds);}
   else _rdcQ=_rdcQ.where('empresa','==',S.empresa);
-  _rdcQ.get().then(function(snap){
+  _rdcQ.get().catch(function(err){
+      // Si las reglas o un índice no permiten el filtro por fecha, volver a la consulta completa de antes
+      console.warn('[Kilometraje] consulta por fecha falló, uso la completa:', err&&err.message);
+      S._rdcTodo=true;
+      return firebase.firestore().collection('reportesMotoristas').where('empresa','==',S.empresa).get();
+    }).then(function(snap){
       var repFirestore=[];
       snap.forEach(function(d){
         var r=d.data();
