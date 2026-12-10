@@ -12707,7 +12707,8 @@ function paExportarExcel() {
 
       // ── HOJAS POR EMPLEADO ────────────────────────────────────
       var fechas=_fechas(data.desde,data.hasta);
-      var _usedSheetNames = new Set(['RESUMEN']); // prevenir colisión con la hoja de resumen
+      var _usedSheetNames = new Set(['RESUMEN','OBSERVACIONES']); // prevenir colisión con la hoja de resumen
+      var _obs = []; // (v2026-12-10) incompletas, entrada = salida, >16h, entradas tempranas, tardes
       empIds.forEach(function(eid){
         var e=data.porEmp[eid];
         var marcs=(data.marcaciones||{})[eid]||{};
@@ -12745,7 +12746,8 @@ function paExportarExcel() {
         }
         var th=ws.addRow(['Fecha','T. previsto','Hora inicio','Hora fin','Total trabajado','Horas extras','Horas descanso','Tiempo remunerado','H. Extra\nDiurna\n06:00-19:00','H. Extra\nNocturna\n19:01-05:59']);
         th.height=42; th.eachCell(function(cell){_styleHdr(cell,NAVY,WHITE);});
-        var totD=0,totN=0;
+        var totD=0,totN=0,totTrab=0,totAlm=0;
+        var _horEmp = null; try { _horEmp = emp2; } catch(_e){}
         fechas.forEach(function(f,fi){
           var tipo=_tipodia(f),mDia=marcs[f]||[];
           var ent=null,sal=null,alS=null,alR=null;
@@ -12770,9 +12772,27 @@ function paExportarExcel() {
           var hIn=ent?_fmtTs(_paToMs(ent.ts)):'--';
           var hFin=sal?_fmtTs(_paToMs(sal.ts)):'--';
           var raw=0; if(ent&&sal)raw=Math.round((_paToMs(sal.ts)-_paToMs(ent.ts))/60000);
-          var alm=0; if(alS&&alR)alm=Math.round((_paToMs(alR.ts)-_paToMs(alS.ts))/60000);
-          else if(raw>=420)alm=60;
+          // (v2026-12-10) Almuerzo automático de 1 h: L-V si trabajó; sábado solo si sale después de las 15:00; domingo sin almuerzo
+          var _dowA=new Date(f+'T12:00:00').getDay(), alm=0;
+          if(ent&&sal&&raw>0){
+            var _salMin=(function(){var h=_hmsDesdeMedianocheES(_paToMs(sal.ts));return h.horas*60+h.minutos;})();
+            var _cruza=_salMin<((function(){var h=_hmsDesdeMedianocheES(_paToMs(ent.ts));return h.horas*60+h.minutos;})());
+            if(_dowA>=1&&_dowA<=5) alm=(raw>=300?60:0);
+            else if(_dowA===6) alm=(_cruza||_salMin>900)?60:0;
+          }
           var trab=Math.max(0,raw-alm);
+          // Observaciones del día
+          if(ent&&!sal) _obs.push([e.nombre,f,'Marcación sin salida','Entrada '+_fmtTs(_paToMs(ent.ts))+' · no se calculan extras']);
+          if(!ent&&sal) _obs.push([e.nombre,f,'Salida sin entrada','Salida '+_fmtTs(_paToMs(sal.ts))]);
+          if(ent&&sal&&raw===0) _obs.push([e.nombre,f,'Entrada igual a salida','Revisar: puede ser salida tardía o salida sin entrada']);
+          if(raw>960) _obs.push([e.nombre,f,'Más de 16 h brutas',_mins(raw)+' · requiere autorización de WVillanuevaU']);
+          var _entMin=null, _esTarde=false;
+          if(ent){ var _hE=_hmsDesdeMedianocheES(_paToMs(ent.ts)); _entMin=_hE.horas*60+_hE.minutos;
+            var _hp=null; try{ var _hh=_horarioDeEmp(emp2,_diaSemanaES(_paToMs(ent.ts))); if(_hh&&_hh.horaEntrada){var _q=_hh.horaEntrada.split(':');_hp=+_q[0]*60+(+_q[1]||0);} }catch(_e2){}
+            if(_hp==null)_hp=480;
+            if(_entMin>_hp+15) _esTarde=true;
+            if(_entMin<_hp-30) _obs.push([e.nombre,f,'Entrada temprana por justificar',_fmtTs(_paToMs(ent.ts))+' (horario '+String(Math.floor(_hp/60)).padStart(2,'0')+':'+String(_hp%60).padStart(2,'0')+') · el administrador decide si cuenta como extra']);
+          }
 
           // Sumar el turno adicional (si quedo uno aparte del normal)
           var minsAd=0;
@@ -12789,7 +12809,7 @@ function paExportarExcel() {
           // no tenía HE aprobada, se inventaba una con "trabajado − jornada",
           // y la hoja del empleado no cuadraba con el RESUMEN.
           if(e.dias&&e.dias[f]){heDiu=Math.round((e.dias[f].diurna||0)*60);heNoc=Math.round((e.dias[f].nocturna||0)*60);}
-          totD+=heDiu; totN+=heNoc;
+          totD+=heDiu; totN+=heNoc; totTrab+=trab; totAlm+=alm;
           var isNL=(tipo==='NL'&&!ent&&!sal);
           var bg=isNL?LGRAY:(fi%2===0?WHITE:'FFF9F9F9');
           var dr=ws.addRow([
@@ -12808,13 +12828,25 @@ function paExportarExcel() {
             else _styleData(cell,bg,ci>1);
             if(isNL&&ci>1)cell.font={size:9,color:{argb:'FF888888'},italic:true};
           });
+          if(_esTarde&&!isNL) dr.getCell(3).font={size:9,bold:true,color:{argb:RED}};   // entrada después de la tolerancia: rojo y negrita
+          if(ent&&sal&&raw===0) [3,4].forEach(function(ci){ dr.getCell(ci).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}}; });
         });
-        var tr2=ws.addRow([null,null,null,'Total',null,null,null,null,totD>0?_hDec(totD/60):'--',totN>0?_hDec(totN/60):'--']);
+        // Totales en base 60 ("Xh Ymin")
+        var tr2=ws.addRow([null,null,null,'Total',_mins(totTrab),_mins(totD+totN),_mins(totAlm),_mins(totTrab),totD>0?_hDec(totD/60):'--',totN>0?_hDec(totN/60):'--']);
         tr2.height=16; ws.mergeCells(tr2.number,1,tr2.number,4);
         tr2.eachCell(function(cell){_styleTot(cell);});
         ws.addRow(['Firma empleado']).height=22;
         ws.addRow(['Firma y sello empresa']).height=22;
       });
+
+      // ── HOJA OBSERVACIONES ─────────────────────────────────────
+      try {
+        var wsO=wb.addWorksheet('OBSERVACIONES');
+        wsO.columns=[{width:30},{width:12},{width:30},{width:70}];
+        var hO=wsO.addRow(['Empleado','Fecha','Caso','Detalle']); hO.eachCell(function(c){_styleHdr(c,NAVY,WHITE);});
+        if(!_obs.length) wsO.addRow(['Sin marcaciones incompletas ni casos raros en el período.']);
+        _obs.forEach(function(o){ var r=wsO.addRow(o); r.eachCell(function(c){_styleVal(c);}); });
+      } catch(_eO) {}
 
       var fname='HE-'+data.desde+'-'+data.hasta+'.xlsx';
       wb.xlsx.writeBuffer().then(function(buffer){
@@ -13103,7 +13135,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-10-A';
+var PA_VERSION = 'v2026-12-10-B';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
