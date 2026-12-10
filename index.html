@@ -2226,7 +2226,7 @@ document.documentElement.setAttribute('data-theme',localStorage.getItem('pp_them
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-12-09-C'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-12-10-A'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -22132,17 +22132,24 @@ function renderTallerReportesChoferes(){
   // que se repintaba esta pantalla, y eso pasa con CADA guardado de
   // CUALQUIER persona mientras esta pestaña esta activa. Ahora, como
   // maximo, se vuelve a consultar cada 20 segundos.
-  if(_rdcCacheRemoto&&(Date.now()-_rdcCacheRemoto.ts)<TJ_CACHE_MS){
+  (function(){var c=new Date();c.setDate(c.getDate()-62);if(S._rdcFiltroDesde&&S._rdcFiltroDesde<localDate(c))S._rdcTodo=true;})();
+  if(_rdcCacheRemoto&&(Date.now()-_rdcCacheRemoto.ts)<Math.max(TJ_CACHE_MS,5*60000)&&(!!_rdcCacheRemoto.todo===!!S._rdcTodo||!S._rdcTodo)){
     _procesarReportesRemoto(_rdcCacheRemoto.docs);
     return;
   }
 
-  firebase.firestore().collection('reportesMotoristas')
-    .where('empresa','==',S.empresa)
-    .get().then(function(snap){
+  // (v2026-12-10) Solo los últimos 2 meses (antes se leían TODOS los reportes, 500+ por apertura).
+  // "Ver historial completo" carga todo cuando se necesita.
+  var _rdcQ=firebase.firestore().collection('reportesMotoristas');
+  var _cd=new Date();_cd.setDate(_cd.getDate()-62);var _cds=localDate(_cd);
+  if(S._rdcFiltroDesde&&S._rdcFiltroDesde<_cds)S._rdcTodo=true;   // pidió fechas más viejas: traer todo
+  if(!S._rdcTodo){_rdcQ=_rdcQ.where('fecha','>=',_cds);}
+  else _rdcQ=_rdcQ.where('empresa','==',S.empresa);
+  _rdcQ.get().then(function(snap){
       var repFirestore=[];
       snap.forEach(function(d){
         var r=d.data();
+        if(r.empresa&&r.empresa!==S.empresa)return;
         repFirestore.push({
           id:r.id||d.id, vehiculoId:r.vehiculoId, vehiculoPlaca:r.vehiculoPlaca||'',
           motoristaNombre:r.motoristaNombre||'', fecha:r.fecha||(r.ts?localDate(new Date(r.ts)):''),
@@ -22151,7 +22158,7 @@ function renderTallerReportesChoferes(){
           novedad:r.novedad||'', origen:'portal'
         });
       });
-      _rdcCacheRemoto={docs:repFirestore,ts:Date.now()};
+      _rdcCacheRemoto={docs:repFirestore,ts:Date.now(),todo:!!S._rdcTodo};
       _procesarReportesRemoto(repFirestore);
     }).catch(function(err){
       console.error('[ReportesMotoristas] Firestore error:', err);
