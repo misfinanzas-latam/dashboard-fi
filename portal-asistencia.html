@@ -12777,7 +12777,8 @@ function paExportarExcel() {
           if(ent&&sal&&raw>0){
             var _salMin=(function(){var h=_hmsDesdeMedianocheES(_paToMs(sal.ts));return h.horas*60+h.minutos;})();
             var _cruza=_salMin<((function(){var h=_hmsDesdeMedianocheES(_paToMs(ent.ts));return h.horas*60+h.minutos;})());
-            if(_dowA>=1&&_dowA<=5) alm=(raw>=300?60:0);
+            var _turnoFD=false; try{ _turnoFD=_paEsTurnoFinde(eid,f); }catch(_eTF){}
+            if((_dowA>=1&&_dowA<=5)||(_dowA===0&&_turnoFD)) alm=(raw>=300?60:0);
             else if(_dowA===6) alm=(_cruza||_salMin>900)?60:0;
           }
           var trab=Math.max(0,raw-alm);
@@ -12791,7 +12792,6 @@ function paExportarExcel() {
             var _hp=null; try{ var _hh=_horarioDeEmp(emp2,_diaSemanaES(_paToMs(ent.ts))); if(_hh&&_hh.horaEntrada){var _q=_hh.horaEntrada.split(':');_hp=+_q[0]*60+(+_q[1]||0);} }catch(_e2){}
             if(_hp==null)_hp=480;
             if(_entMin>_hp+15) _esTarde=true;
-            if(_entMin<_hp-30) _obs.push([e.nombre,f,'Entrada temprana por justificar',_fmtTs(_paToMs(ent.ts))+' (horario '+String(Math.floor(_hp/60)).padStart(2,'0')+':'+String(_hp%60).padStart(2,'0')+') · el administrador decide si cuenta como extra']);
           }
 
           // Sumar el turno adicional (si quedo uno aparte del normal)
@@ -13135,7 +13135,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-10-B';
+var PA_VERSION = 'v2026-12-10-C';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -13849,6 +13849,7 @@ window.addEventListener('DOMContentLoaded', function() {
     env(F.CollectionReference, 'add', false);
   })();
 
+  function _hor_fmt(m){ return String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'); }
   function _precierre(desde, hasta){
     var E = PA.empresa, hoy = paHoy();
     var S = { source:'server' };
@@ -13877,6 +13878,7 @@ window.addEventListener('DOMContentLoaded', function() {
         comp:  { titulo:'Compensatorios por aprobar', icono:'📆', items:[] },
         ap:    { titulo:'Acciones de personal inválidas o por revisar', icono:'📋', items:[] },
         marc:  { titulo:'Marcaciones incompletas', icono:'🕘', items:[] },
+        temp:  { titulo:'Entradas tempranas por justificar (más de 30 min antes de su horario)', icono:'🌅', items:[] },
         aus:   { titulo:'Ausencias sin resolver', icono:'❓', items:[] },
         notif: { titulo:'Solicitudes de empleados sin resolver', icono:'📨', items:[] },
         zona:  { titulo:'Marcaciones fuera de zona por decidir', icono:'📍', items:[] },
@@ -14040,6 +14042,17 @@ window.addEventListener('DOMContentLoaded', function() {
               cats.marc.items.push({ empId:e.id, emp:e.nombre, fecha:f, cargo:e.cargo || '', det:'Entrada ' + _hm(md.filter(function(m){ return m.tipo === 'entrada'; })[0].ts) + ' sin salida', clave:'marc|' + e.id + '|' + f });
             else if (sal && !ent && !REV['marc|' + e.id + '|' + f] && !faltaAP[e.id + '|' + f])
               cats.marc.items.push({ empId:e.id, emp:e.nombre, fecha:f, cargo:e.cargo || '', det:'Salida sin entrada', clave:'marc|' + e.id + '|' + f });
+            // (v2026-12-10) Entrada más de 30 min antes de su horario: el administrador decide si cuenta como extra
+            try {
+              var _me = md.filter(function(m){ return m.tipo === 'entrada'; })[0];
+              if (_me && !REV['temp|' + e.id + '|' + f]) {
+                var _ts = _paToMs(_me.ts), _hh = _hmsDesdeMedianocheES(_ts), _em = _hh.horas*60 + _hh.minutos;
+                var _hor = _horarioDeEmp(e, _diaSemanaES(_ts)), _hp = 480;
+                if (_hor && _hor.horaEntrada) { var _q = _hor.horaEntrada.split(':'); _hp = (+_q[0])*60 + (+_q[1]||0); }
+                if (_em < _hp - 30)
+                  cats.temp.items.push({ empId:e.id, emp:e.nombre, fecha:f, cargo:e.cargo || '', det:'Entró ' + _hm(_me.ts) + ' (horario ' + _hor_fmt(_hp) + ') · decide si cuenta como hora extra', clave:'temp|' + e.id + '|' + f });
+              }
+            } catch(_eT) {}
             return;
           }
           if (!_laborable(e, f)) return;
@@ -14110,6 +14123,8 @@ window.addEventListener('DOMContentLoaded', function() {
                          + _btn('Mantener', "_paPcValidarAP('" + _q(it.id) + "')");
       case 'marc':  return _btn('Agregar marcación', "_paPcAbrir(function(){paAgregarMarcacion('" + _q(it.empId) + "','" + _q(it.emp) + "','" + _q(it.fecha) + "')})", A)
                          + _btn('Validar', "_paPcValidar('" + _q(it.clave) + "')");
+      case 'temp':  return _btn('Justificada (cuenta como extra)', "_paPcValidar('" + _q(it.clave) + "')", V)
+                         + _btn('Revisar marcación', "_paPcAbrir(function(){paAgregarMarcacion('" + _q(it.empId) + "','" + _q(it.emp) + "','" + _q(it.fecha) + "')})", A);
       case 'aut':   return _btn('Abrir autorizaciones', "_paPcAbrir(function(){paVerAutorizaciones()})", '#8957e5');
       case 'notif': return _btn('Marcar resuelta', "_paPcResolverNotif('" + _q(it.id) + "')", V);
       case 'zona':  return _btn('Aprobar (con permiso)', "paZonaDecidir('" + _q(it.id) + "',true)", V)
@@ -14127,7 +14142,7 @@ window.addEventListener('DOMContentLoaded', function() {
     var ov = document.createElement('div');
     ov.id = 'paPrecierreOv';
     ov.style.cssText = 'position:fixed;inset:0;z-index:8500;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:10px';
-    var orden = ['aut','zona','he','inc','vac','canje','comp','notif','ap','marc','aus'];
+    var orden = ['aut','zona','he','inc','vac','canje','comp','notif','ap','marc','temp','aus'];
     var h = '<div style="background:var(--surface);color:var(--text);border-radius:14px;width:min(900px,100%);max-height:94vh;display:flex;flex-direction:column;overflow:hidden">'
       + '<div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap">'
       + '<div style="flex:1;min-width:180px"><div style="font-weight:800;font-size:15px">Pendientes de gestión — todas las fechas</div>'
@@ -14429,7 +14444,7 @@ window.addEventListener('DOMContentLoaded', function() {
           ? '<div style="background:rgba(227,179,65,.10);border:1.5px solid rgba(227,179,65,.45);border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:12px">🔓 Reabierta por '
             + esc(cq.reabiertoPor || '') + ' — ' + esc(cq.motivoReapertura || '') + '</div>' : '';
         if (res.total) {
-          var resumen = ['aut','zona','he','inc','vac','canje','comp','notif','ap','marc','aus'].filter(function(k){ return res.cats[k].items.length; })
+          var resumen = ['aut','zona','he','inc','vac','canje','comp','notif','ap','marc','temp','aus'].filter(function(k){ return res.cats[k].items.length; })
             .map(function(k){ return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:12.5px"><span>'
               + res.cats[k].icono + ' ' + res.cats[k].titulo + '</span><b style="color:#f85149">' + res.cats[k].items.length + '</b></div>'; }).join('');
           rc.innerHTML = reab + '<div style="border:1.5px solid rgba(248,81,73,.45);background:rgba(248,81,73,.06);border-radius:12px;padding:14px">'
