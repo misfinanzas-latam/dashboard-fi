@@ -2226,7 +2226,7 @@ document.documentElement.setAttribute('data-theme',localStorage.getItem('pp_them
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-12-10-A'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-12-10-B'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -2329,7 +2329,7 @@ const MODULOS=[
 // Grupos del sidebar colapsibles
 const SB_GRUPOS=[
   {id:'proyectos_grp',label:'Proyectos',ic:'🏗',items:['dashboard','proyectos']},
-  {id:'empresa_grp',label:'Gestión de Empresa',ic:'🏢',items:['gastos','inventario','asistencia','auditoria_herr','proveedores','centros','bodegas','reportes']},
+  {id:'empresa_grp',label:'Gestión de Empresa',ic:'🏢',items:['gastos','inventario','auditoria_herr','proveedores','centros','bodegas','reportes']},
   {id:'mant_grp',label:'Mantenimiento',ic:'🔧',items:['mant_equipos','mant_solicitudes','mant_tecnicos']},
   {id:'taller_grp',label:'Taller y Flota',ic:'🚚',items:['taller_reportes_choferes','taller_ots','taller_vehiculos','taller_solicitudes']},
   {id:'config_grp',label:'Configuración General',ic:'⚙',items:['config','usuarios','taller_servicios','log','importar']},
@@ -2406,12 +2406,10 @@ function renderMfNav(){
   var nav=document.getElementById('mfNav'); if(!nav)return;
   var rol=S.currentUser&&S.currentUser.rol;
   var items=[];
-  if(rol!=='chofer')items.push({id:'home',label:'Inicio'});
-  _mfMasUsados().forEach(function(id){
-    var m=MODULOS.find(function(x){return x.id===id;}); if(!m)return;
-    items.push({id:id,label:_MF_CORTO[id]||String(m.label).split(' ')[0].slice(0,10),em:m.ic});
+  // (v2026-12-10) Barra fija: Dashboard de proyectos, Gastos, Inventario y Solicitudes de revisión
+  [['dashboard','Proyectos'],['gastos','Gastos'],['inventario','Inventario'],['taller_solicitudes','Solicitudes']].forEach(function(x){
+    try{ if(puedeVer(x[0])){ var m=MODULOS.find(function(y){return y.id===x[0];}); items.push({id:x[0],label:x[1],em:m&&m.ic}); } }catch(e){}
   });
-  items.push({id:'menu',label:'Menú'});
   var _fam=(typeof _TALLER_FAM!=='undefined'?_TALLER_FAM:[]).find(function(f){return f.items.some(function(x){return x[0]===S.activeTab;});});
   var act=items.findIndex(function(it){return it.id===S.activeTab||(_fam&&_fam.items.some(function(x){return x[0]===it.id;}));});
   var html='<span class="mf-lens" aria-hidden="true"></span>'+items.map(function(it,i){
@@ -10813,7 +10811,7 @@ function ganttHTML(p){
 // Mapea cada SB_GRUPOS a su tarjeta visual.
 var HOME_GRUPO_INFO={
   proyectos_grp:{ic:'🏗',label:'Proyectos',desc:'Obras y avance de portafolio',color:'#4ea8de'},
-  empresa_grp:{ic:'💼',label:'Empresa',desc:'Gastos, inventario, asistencia',color:'#a78bfa'},
+  empresa_grp:{ic:'💼',label:'Empresa',desc:'Gastos, inventario, proveedores',color:'#a78bfa'},
   mant_grp:{ic:'🔧',label:'Mantenimiento',desc:'OTs, equipos, técnicos',color:'#fb923c'},
   energy_grp:{ic:'⚡',label:'Energía',desc:'Consumo, alertas, ranking',color:'#facc15'},
   taller_grp:{ic:'🚚',label:'Taller y Flota',desc:'Kilometraje, órdenes, vehículos',color:'#2db87a'},
@@ -11060,6 +11058,7 @@ function renderHome(){
   var primerNombre=nombre.split(' ')[0]||nombre.split('@')[0]||'';
 
   var gruposDisponibles=SB_GRUPOS.filter(function(g){
+    if(g.id==='config_grp')return false; // Configuración solo en el menú lateral
     return g.items.some(function(modId){return puedeVer(modId);});
   });
 
