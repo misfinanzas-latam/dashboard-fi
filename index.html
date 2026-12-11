@@ -1989,6 +1989,41 @@ th{ box-shadow:var(--nf-in-sm); }
 @media(max-width:800px){[data-theme="finanzas"] .btn{min-height:42px}[data-theme="finanzas"] .btn-xs,[data-theme="finanzas"] .btn-sm{min-height:38px;min-width:38px;font-size:13px!important;padding:6px 12px!important}
   [data-theme="finanzas"] input,[data-theme="finanzas"] select,[data-theme="finanzas"] textarea{font-size:16px!important;min-height:44px}
   [data-theme="finanzas"] input[type=checkbox],[data-theme="finanzas"] input[type=radio]{min-height:0;width:22px;height:22px}}
+
+/* ══ v2026-12-10 · Celular: tablas como tarjetas, barra superior limpia ══ */
+@media(max-width:800px){
+  [data-theme="finanzas"] #appVersionBadge,[data-theme="finanzas"] #syncBadge,[data-theme="finanzas"] #homeBtn{display:none!important}
+  [data-theme="finanzas"] #btnForceUpdate{display:none!important}
+  [data-theme="finanzas"] .info-box{display:none!important}
+  [data-theme="finanzas"] .page-ttl{font-family:'Hanken Grotesk',system-ui,sans-serif!important}
+  [data-theme="finanzas"] .topbar{height:64px!important;padding:0 14px!important;gap:10px}
+  [data-theme="finanzas"] .page-ttl{font-size:22px!important;font-weight:800!important;letter-spacing:-.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  [data-theme="finanzas"] #hmbBtn{width:44px!important;height:44px!important;border-radius:50%!important;background:rgba(255,255,255,.7)!important;border:1px solid rgba(255,255,255,.9)!important;font-size:18px}
+  [data-theme="finanzas"] .topbar-right>button{width:44px;height:44px;border-radius:50%!important;padding:0!important}
+  [data-theme="finanzas"] .content-scroll{padding:14px 14px 110px!important}
+  [data-theme="finanzas"] .card{border-radius:22px!important;padding:16px!important}
+  [data-theme="finanzas"] .kpi-grid{grid-template-columns:1fr 1fr!important;gap:10px!important}
+  [data-theme="finanzas"] .kpi{border-radius:20px!important;padding:14px!important}
+  [data-theme="finanzas"] .tbl-wrap{overflow:visible!important;border:0!important;background:none!important;box-shadow:none!important}
+  [data-theme="finanzas"] table.mv-tabla{display:block;min-width:0!important;width:100%!important;background:none!important}
+  [data-theme="finanzas"] table.mv-tabla thead{display:none}
+  [data-theme="finanzas"] table.mv-tabla tbody{display:block}
+  [data-theme="finanzas"] table.mv-tabla tr{display:flex;flex-wrap:wrap;gap:2px 12px;background:rgba(255,255,255,.66);border:1px solid rgba(255,255,255,.9);
+    border-radius:20px;padding:14px;margin-bottom:10px;box-shadow:inset 0 1px 0 #fff,0 6px 18px rgba(60,45,0,.06)}
+  [data-theme="finanzas"] table.mv-tabla tr.mv-tr-vacia{background:none;border:0;box-shadow:none;justify-content:center}
+  [data-theme="finanzas"] table.mv-tabla td{display:block;border:0!important;padding:3px 0!important;background:none!important;width:calc(50% - 6px);min-width:0;font-size:14px!important;white-space:normal!important;word-break:break-word}
+  [data-theme="finanzas"] table.mv-tabla td::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:#9a988f;margin-bottom:1px}
+  [data-theme="finanzas"] table.mv-tabla td[data-label=""]::before{display:none}
+  [data-theme="finanzas"] table.mv-tabla td.mv-td-tit{width:100%;font-size:16px!important;font-weight:800;color:#141414;padding-bottom:6px!important}
+  [data-theme="finanzas"] table.mv-tabla td.mv-td-tit::before{display:none}
+  [data-theme="finanzas"] table.mv-tabla td.mv-td-vacia{display:none}
+  [data-theme="finanzas"] table.mv-tabla td.mv-td-acc{width:100%;order:99;padding-top:10px!important;margin-top:6px;border-top:1px solid rgba(20,20,20,.06)!important}
+  [data-theme="finanzas"] table.mv-tabla td.mv-td-acc::before{display:none}
+  [data-theme="finanzas"] table.mv-tabla td.mv-td-acc>*,[data-theme="finanzas"] table.mv-tabla td.mv-td-acc .td-act{display:flex;flex-wrap:wrap;gap:8px}
+  [data-theme="finanzas"] table.mv-tabla td.mv-td-acc button,[data-theme="finanzas"] table.mv-tabla td.mv-td-acc .btn{flex:1 1 auto;min-height:44px!important;border-radius:14px!important;font-size:14px!important}
+  [data-theme="finanzas"] table.mv-tabla td.hide-sm{display:block!important}
+  [data-theme="finanzas"] .td-act{gap:8px!important}
+}
 </style>
 <script>/* Tema por defecto: "finanzas" (una sola vez; después se respeta lo que elija cada quien) */
 (function(){try{if(!localStorage.getItem('pp_tema_mf112')){localStorage.setItem('pp_theme','finanzas');localStorage.setItem('pp_bg','solid');localStorage.setItem('pp_tema_mf112','1');}
@@ -2271,7 +2306,7 @@ document.documentElement.setAttribute('data-theme',localStorage.getItem('pp_them
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-12-10-C'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-12-10-D'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -7200,6 +7235,49 @@ function _gastoMovilVer(id){
     +'<button '+(comp?'onclick="_mvCerrar();'+comp+'"':'disabled')+'><i style="background:#ECFDF5">📎</i>'+(comp?'Comprobante':'Sin comprobante')+'</button>'
     +'<button onclick="_mvCerrar();delGasto(\''+g.id+'\')"><i style="background:#FEF2F2">🗑</i>Eliminar</button></div>');
 }
+
+// ══ (v2026-12-10) Celular: todas las tablas se ven como tarjetas, el botón "+ Nuevo…" pasa a botón flotante ══
+function _mvTablas(){
+  if(!_mvEsCel())return;
+  var c=document.getElementById('content'); if(!c)return;
+  c.querySelectorAll('table').forEach(function(t){
+    if(t.dataset.mv==='1'||t.closest('.mv-sheet')||t.classList.contains('no-mv'))return;
+    var ths=[].slice.call(t.querySelectorAll('thead th')).map(function(th){return (th.textContent||'').replace(/[^A-Za-z0-9ÁÉÍÓÚÜÑáéíóúüñ .,\/()#%$°-]+/g,'').trim();});
+    if(ths.length<3)return;
+    t.dataset.mv='1'; t.classList.add('mv-tabla');
+    t.querySelectorAll('tbody tr').forEach(function(tr){
+      var tds=tr.children; if(tds.length===1){tr.classList.add('mv-tr-vacia');return;}
+      [].forEach.call(tds,function(td,i){
+        var lab=ths[i]||'';
+        td.setAttribute('data-label',lab);
+        if(i===0)td.classList.add('mv-td-tit');
+        var soloBotones=td.querySelector('button,a.btn')&&!(td.textContent||'').replace(/[✏✕🗑✓▶⚙📎👁🖨📋✔×\s]/g,'').length;
+        if(soloBotones||(!lab&&td.querySelector('button')))td.classList.add('mv-td-acc');
+        if(!(td.textContent||'').trim()&&!td.querySelector('img,button,select,input'))td.classList.add('mv-td-vacia');
+      });
+    });
+  });
+  // Botón flotante: toma el primer botón "+ Nuevo…/Agregar/Registrar" visible de la pantalla
+  var fab=document.getElementById('mvFab2'); if(fab)fab.remove();
+  if(c.querySelector('.mv-fab')||/^(config|usuarios|log|importar|home|dashboard|reportes)$/.test(S.activeTab||''))return;
+  var cand=[].slice.call(c.querySelectorAll('button.btn-primary')).find(function(b){
+    var tx=(b.textContent||'').trim(); return b.offsetParent!==null&&/^(\+|＋)|nuev|agregar|registrar/i.test(tx)&&!/guardar|actualizar/i.test(tx);
+  });
+  if(cand){
+    var f=document.createElement('button'); f.id='mvFab2'; f.className='mv-fab'; f.textContent='+'; f.title=(cand.textContent||'').trim();
+    f.onclick=function(){cand.click();}; document.body.appendChild(f);
+  }
+}
+(function(){
+  var t=null;
+  function prog(){clearTimeout(t);t=setTimeout(function(){try{_mvTablas();}catch(e){}},60);}
+  document.addEventListener('DOMContentLoaded',function(){
+    var c=document.getElementById('content'); if(!c||!window.MutationObserver)return;
+    new MutationObserver(prog).observe(c,{childList:true,subtree:true});
+  });
+  window.addEventListener('resize',prog);
+})();
+
 function _gastoMovilImg(id){ var g=S.gastos.find(function(x){return x.id===id;}); if(g&&g.comprobante)verImagen(g.comprobante,'Factura '+(g.factura||'')); }
 function _gastoMovilNuevo(editando){
   var form=document.getElementById('gFormCard'); if(!form)return;
