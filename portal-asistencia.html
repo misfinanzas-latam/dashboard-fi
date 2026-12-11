@@ -1066,6 +1066,11 @@ input:focus,select:focus,textarea:focus{border-color:var(--g2)!important}
   </div>
   <div class="portal-body" style="overflow-y:auto">
     <!-- Camera -->
+    <div id="paSinRedAviso" role="alert" style="display:none;margin-bottom:10px;padding:12px 14px;border-radius:16px;background:rgba(245,158,11,.14);border:1.5px solid rgba(245,158,11,.55);color:#92400E;font-size:13px;line-height:1.45">
+      <div style="font-weight:800;font-size:14px;margin-bottom:3px">📵 Estás sin internet</div>
+      Tu marcación se guardará en el teléfono y se enviará sola cuando vuelva la señal.
+      <b>Conéctate lo más pronto posible:</b> si no se envía, se tomará como <b>falta</b> y se generará automáticamente una <b>Acción de Personal</b>.
+    </div>
     <div class="section-title">📸 Foto de evidencia *</div>
     <div class="camera-preview" id="cameraPreview">
       <video id="camVideo" autoplay playsinline muted style="display:none"></video>
@@ -5235,8 +5240,16 @@ function paMostrarWarningTardanzas(tard) {
 }
 
 
+// (v2026-12-10) Aviso de "sin internet" en la pantalla de marcar
+function _paAvisoSinRed() {
+  var el = document.getElementById('paSinRedAviso'); if (!el) return;
+  el.style.display = (navigator.onLine === false) ? 'block' : 'none';
+}
+window.addEventListener('online', _paAvisoSinRed);
+window.addEventListener('offline', _paAvisoSinRed);
 function paGoMarcar(tipo) {
   PA.tipoMarca = tipo;
+  setTimeout(_paAvisoSinRed, 0);
   PA.capturedB64 = null;
   PA.location = null;
   
@@ -13135,7 +13148,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-10-D';
+var PA_VERSION = 'v2026-12-10-E';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);

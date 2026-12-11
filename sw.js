@@ -2,17 +2,30 @@
 // SERVICE WORKER — Dashboard FI / Portal Asistencia
 // ══════════════════════════════════════════════════════
 
-const CACHE_NAME = 'dashboard-fi-v9';
+const CACHE_NAME = 'dashboard-fi-v10';
+// (v2026-12-10) Funcionar sin internet: la página y las librerías (Firebase, etc.) quedan
+// guardadas en el teléfono. Las páginas se buscan primero en internet (para recibir
+// actualizaciones) y si no hay señal se usa la copia guardada. Las librerías con versión
+// fija se sirven desde la copia. Las consultas a la base de datos NO pasan por aquí
+// (Firebase tiene su propia copia y su cola de envío).
 const urlsToCache = [
   './',
   './index.html',
   './portal-asistencia.html',
-  './uso-monitor.js?v=6'
+  './uso-monitor.js?v=8',
+  './manifest-asistencia.json',
+  './icons/asistencia-192.png?v=2',
+  'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',
+  'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js',
+  'https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js',
+  'https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js',
+  'https://www.gstatic.com/firebasejs/9.23.0/firebase-messaging-compat.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(urlsToCache).catch(() => {}))
+    caches.open(CACHE_NAME).then(cache => Promise.all(urlsToCache.map(u => cache.add(u).catch(() => {}))))
   );
   self.skipWaiting();
 });
@@ -26,28 +39,56 @@ self.addEventListener('activate', event => {
   self.clients.claim();
 });
 
-// CRÍTICO: No interceptar Firebase/Google APIs — causan errores de fetch con streams
-self.addEventListener('fetch', event => {
-  const url = event.request.url;
+function _esLibreriaFija(url) {
+  return url.includes('gstatic.com/firebasejs/') || url.includes('cdnjs.cloudflare.com/ajax/libs/') ||
+         url.includes('fonts.googleapis.com/css') || url.includes('fonts.gstatic.com/');
+}
 
-  // Dejar pasar SIN TOCAR todo lo de Firebase/Google
-  if (url.includes('firestore.googleapis.com') ||
-      url.includes('firebase') ||
-      url.includes('googleapis.com') ||
-      url.includes('gstatic.com') ||
-      url.includes('firebaseapp.com') ||
-      url.includes('firebaseio.com')) {
-    return; // NO llamar event.respondWith — deja que el navegador lo maneje
+self.addEventListener('fetch', event => {
+  const req = event.request, url = req.url;
+  if (req.method !== 'GET') return;
+
+  // Librerías con versión fija y tipografías: copia guardada primero
+  if (_esLibreriaFija(url)) {
+    event.respondWith(
+      caches.match(req).then(r => r || fetch(req).then(resp => {
+        if (resp && (resp.ok || resp.type === 'opaque')) { const c = resp.clone(); caches.open(CACHE_NAME).then(cache => cache.put(req, c)); }
+        return resp;
+      }))
+    );
+    return;
   }
 
-  // Solo cachear recursos propios del app
+  // Dejar pasar SIN TOCAR la base de datos y demás servicios de Google/Firebase
+  if (url.includes('firestore.googleapis.com') || url.includes('googleapis.com') ||
+      url.includes('firebaseio.com') || url.includes('firebaseapp.com') ||
+      url.includes('gstatic.com') || url.includes('firebase')) {
+    return;
+  }
+
+  // Solo archivos de este sitio
+  if (new URL(url).origin !== self.location.origin) return;
+
+  const esPagina = req.mode === 'navigate' || /\.html(\?|$)/.test(url) || /\/$/.test(new URL(url).pathname);
+  if (esPagina) {
+    // Internet primero (actualizaciones); sin señal, la copia guardada (sin importar ?empresa=…)
+    event.respondWith(
+      fetch(req).then(resp => {
+        if (resp && resp.ok) { const c = resp.clone(); caches.open(CACHE_NAME).then(cache => cache.put(req.url.split('?')[0], c)); }
+        return resp;
+      }).catch(() => caches.match(req.url.split('?')[0]).then(r => r || caches.match(req, { ignoreSearch: true })).then(r => r || new Response('Sin conexión', { status: 503 })))
+    );
+    return;
+  }
+
+  // Otros archivos propios (íconos, monitor, manifiestos): copia guardada y se refresca en segundo plano
   event.respondWith(
-    caches.match(event.request).then(response => {
-      if (response) return response;
-      return fetch(event.request).catch(() => {
-        // Si falla la red y no hay caché, devolver respuesta vacía
-        return new Response('', { status: 503 });
-      });
+    caches.match(req).then(r => {
+      const red = fetch(req).then(resp => {
+        if (resp && resp.ok) { const c = resp.clone(); caches.open(CACHE_NAME).then(cache => cache.put(req, c)); }
+        return resp;
+      }).catch(() => r || new Response('', { status: 503 }));
+      return r || red;
     })
   );
 });
