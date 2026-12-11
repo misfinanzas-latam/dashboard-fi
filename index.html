@@ -1944,6 +1944,51 @@ th{ box-shadow:var(--nf-in-sm); }
 [data-theme="finanzas"] .content-scroll>*{animation:pgEntra .35s both}
 @keyframes pgEntra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){[data-theme="finanzas"] *{animation:none!important}}
+
+/* ══ v2026-12-10 · Vista de celular (Gastos) ══ */
+.mv{padding-bottom:20px}
+.mv-hero{border-radius:26px;padding:18px;background:linear-gradient(135deg,#FFE600,#FFB300);position:relative;overflow:hidden;box-shadow:0 14px 30px rgba(255,170,0,.35);margin-bottom:14px}
+.mv-hero:after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.25)}
+.mv-hero small{font-weight:700;opacity:.7;color:#141414}.mv-big{font-size:34px;font-weight:800;letter-spacing:-1px;margin:4px 0 10px;color:#141414}
+.mv-pills{display:flex;gap:8px;flex-wrap:wrap}.mv-pills span{background:rgba(20,20,20,.08);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;color:#141414}
+.mv-buscar{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.7);border:1px solid rgba(255,255,255,.9);border-radius:16px;padding:0 14px;height:50px;margin-bottom:10px}
+.mv-buscar svg{width:20px;height:20px;stroke:#8a887f;fill:none;stroke-width:2;flex:none}.mv-buscar input{border:0!important;background:none!important;font-size:16px!important;flex:1;height:48px;outline:none;box-shadow:none!important;padding:0!important}
+.mv-seg{display:flex;gap:4px;background:rgba(255,255,255,.55);border-radius:16px;padding:4px;border:1px solid rgba(255,255,255,.8);margin-bottom:6px}
+.mv-seg button{flex:1;height:42px;border:0;border-radius:12px;background:none;font:700 14px 'Hanken Grotesk',system-ui;color:#6f6d64}.mv-seg button.on{background:#fff;color:#141414;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.mv-dia{font-size:12px;font-weight:800;color:#9a988f;margin:16px 4px 8px;letter-spacing:.3px}
+.mv-lst{background:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.9);border-radius:22px;overflow:hidden}
+.mv-it{display:flex;align-items:center;gap:13px;padding:13px 14px;width:100%;border:0;border-bottom:1px solid rgba(20,20,20,.05);background:none;text-align:left;min-height:68px;font-family:inherit;cursor:pointer}
+.mv-it:last-child{border-bottom:0}.mv-it:active{background:rgba(255,230,0,.12)}
+.mv-ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none}.mv-ic svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mv-tx{flex:1;min-width:0}.mv-tx b{display:block;font-size:15px;color:#141414;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mv-tx span{display:block;font-size:12.5px;color:#8a887f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv-am{text-align:right;flex:none}.mv-am b{display:block;font-size:15.5px;color:#141414}.mv-am span{font-size:12px}
+.mv-vacio{text-align:center;color:#8a887f;padding:22px 0;font-size:14px}
+.mv-fab{position:fixed;right:20px;bottom:calc(96px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:20px;border:0;background:#141414;color:#FFE600;font-size:34px;line-height:1;box-shadow:0 12px 26px rgba(0,0,0,.3);z-index:61;cursor:pointer}
+.mv-fab:active{transform:scale(.92)}
+.mv-ov{position:fixed;inset:0;z-index:400;background:rgba(20,15,0,.38);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);display:flex;align-items:flex-end;animation:mvF .2s both}
+.mv-ov.cerrando{animation:mvFo .22s both}.mv-ov.cerrando .mv-sheet{animation:mvDown .22s both}
+.mv-sheet{width:100%;max-height:92vh;overflow:auto;background:#FAF9F4;border-radius:30px 30px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));animation:mvUp .32s cubic-bezier(.2,.9,.3,1.1) both;font-family:'Hanken Grotesk',system-ui;color:#141414}
+.mv-ov.alto .mv-sheet{height:92vh}
+.mv-grab{width:40px;height:5px;border-radius:3px;background:#d6d3c8;margin:0 auto 14px}
+.mv-dh b{display:block;font-size:18px}.mv-dh span{color:#8a887f;font-size:13px}
+.mv-big2{font-size:32px;font-weight:800;letter-spacing:-.6px;margin:10px 0 14px}
+.mv-kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}.mv-kv div{background:#fff;border-radius:16px;padding:10px 12px;font-size:12px;color:#8a887f}.mv-kv b{display:block;color:#141414;font-size:15px;margin-top:2px;word-break:break-word}
+.mv-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.mv-acts button{height:80px;border:0;border-radius:20px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font:700 13px 'Hanken Grotesk',system-ui;color:#141414;cursor:pointer}
+.mv-acts button:disabled{opacity:.45}.mv-acts button:active{transform:scale(.95)}.mv-acts i{font-style:normal;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;font-size:18px}
+.mv-sh-t{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.mv-sh-t b{font-size:20px}
+.mv-x{width:42px;height:42px;border-radius:50%;border:0;background:#fff;font-size:16px;cursor:pointer}
+#mvFormSlot .card{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important}
+#mvFormSlot .card-title{display:none}
+#mvFormSlot input,#mvFormSlot select,#mvFormSlot textarea{min-height:48px;font-size:16px!important;border-radius:14px!important}
+#mvFormSlot .btn{min-height:50px;border-radius:16px!important;font-size:16px!important}
+#mvFormSlot .btn-primary{background:#141414!important;color:#FFE600!important;width:100%}
+@keyframes mvUp{from{transform:translateY(100%)}to{transform:none}}@keyframes mvDown{to{transform:translateY(100%)}}
+@keyframes mvF{from{opacity:0}to{opacity:1}}@keyframes mvFo{to{opacity:0}}
+/* Botones táctiles más grandes en celular, en todas las pantallas */
+@media(max-width:800px){[data-theme="finanzas"] .btn{min-height:42px}[data-theme="finanzas"] .btn-xs,[data-theme="finanzas"] .btn-sm{min-height:38px;min-width:38px;font-size:13px!important;padding:6px 12px!important}
+  [data-theme="finanzas"] input,[data-theme="finanzas"] select,[data-theme="finanzas"] textarea{font-size:16px!important;min-height:44px}
+  [data-theme="finanzas"] input[type=checkbox],[data-theme="finanzas"] input[type=radio]{min-height:0;width:22px;height:22px}}
 </style>
 <script>/* Tema por defecto: "finanzas" (una sola vez; después se respeta lo que elija cada quien) */
 (function(){try{if(!localStorage.getItem('pp_tema_mf112')){localStorage.setItem('pp_theme','finanzas');localStorage.setItem('pp_bg','solid');localStorage.setItem('pp_tema_mf112','1');}
@@ -2226,7 +2271,7 @@ document.documentElement.setAttribute('data-theme',localStorage.getItem('pp_them
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-12-10-B'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-12-10-C'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -7090,10 +7135,85 @@ function renderGastos(){
   ${pagControls}`;
   // Cargar proveedores en el select después de que el DOM esté listo
   setTimeout(_loadProvSelect, 80);
+  try{ if(_mvEsCel()) _gastosMovil(gastosF); }catch(e){ console.warn('[Gastos móvil]',e); }
+}
+
+// ══ (v2026-12-10) Vista de celular estilo Mis Finanzas ══
+function _mvEsCel(){ return window.innerWidth<=800 && document.documentElement.getAttribute('data-theme')==='finanzas'; }
+var _MV_COL={proy:['#60A5FA','#2563EB'],cc:['#C4B5FD','#7C3AED'],caja:['#4ADE80','#16A34A'],gen:['#FDBA74','#EA580C']};
+function _mvHoja(html,id){
+  var o=document.getElementById(id||'mvHoja'); if(o)o.remove();
+  var d=document.createElement('div'); d.id=id||'mvHoja'; d.className='mv-ov';
+  d.innerHTML='<div class="mv-sheet" onclick="event.stopPropagation()"><div class="mv-grab"></div>'+html+'</div>';
+  d.onclick=function(){ d.classList.add('cerrando'); setTimeout(function(){ d.remove(); },220); };
+  document.body.appendChild(d); return d;
+}
+function _mvCerrar(id){ var d=document.getElementById(id||'mvHoja'); if(d)d.onclick(); }
+function _gastosMovil(gastosF){
+  var c=document.getElementById('content'); if(!c)return;
+  var form=c.querySelector('.card'); if(!form)return;
+  var hoy=localDate(new Date()), mes=hoy.slice(0,7), ayer=localDate(new Date(Date.now()-86400000));
+  var delMes=S.gastos.filter(function(g){return String(g.fecha||'').slice(0,7)===mes;});
+  var totMes=delMes.reduce(function(a,g){return a+(parseFloat(g.valor)||0);},0);
+  var filtro=S._mvGFiltro||'todos';
+  var lista=gastosF.filter(function(g){ if(filtro==='mes')return String(g.fecha||'').slice(0,7)===mes; if(filtro==='caja')return !!g.cajaChica; return true; })
+    .slice().sort(function(a,b){return String(b.fecha||'').localeCompare(String(a.fecha||''));}).slice(0,150);
+  var grupos=[], ult=null;
+  lista.forEach(function(g){ var f=g.fecha||''; if(f!==ult){grupos.push({f:f,items:[]});ult=f;} grupos[grupos.length-1].items.push(g); });
+  var etq=function(f){ if(f===hoy)return 'HOY'; if(f===ayer)return 'AYER'; return f?String(fmtDate(f)).toUpperCase():'SIN FECHA'; };
+  var ico=function(g){ var k=g.cajaChica?'caja':g.proyectoId?'proy':g.centroId?'cc':'gen', col=_MV_COL[k];
+    var sv=k==='proy'?'<path d="M3 18h18"/><path d="M5 18v-3a7 7 0 0 1 14 0v3"/>':k==='caja'?'<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/>':k==='cc'?'<path d="M12 3v9l7.8 4.5A9 9 0 1 1 12 3z"/>':'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>';
+    return '<div class="mv-ic" style="background:linear-gradient(135deg,'+col[0]+','+col[1]+')"><svg viewBox="0 0 24 24">'+sv+'</svg></div>'; };
+  var lugar=function(g){ if(g.proyectoId){var p=(S.proyectos||[]).find(function(x){return x.id===g.proyectoId;});return p?p.nombre:'Proyecto';} if(g.centroId){var cc=(S.centros||[]).find(function(x){return x.id===g.centroId;});return cc?cc.nombre:'Centro';} return 'General'; };
+  var nomMes=new Date(hoy+'T12:00:00').toLocaleDateString('es-SV',{month:'long'});
+  var html='<div class="mv">'
+    +'<div class="mv-hero"><small>Total de '+nomMes+'</small><div class="mv-big">'+fmt(totMes)+'</div>'
+    +'<div class="mv-pills"><span>'+delMes.length+' gastos</span><span>'+delMes.filter(function(g){return g.cajaChica;}).length+' de caja chica</span></div></div>'
+    +'<div class="mv-buscar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="mvBuscarG" placeholder="Buscar proveedor, factura, centro…" value="'+esc(S._srchGastos||'')+'" oninput="S._srchGastos=this.value;clearTimeout(window._mvT);window._mvT=setTimeout(function(){renderGastos();var b=document.getElementById(\'mvBuscarG\');if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length);}},450)"></div>'
+    +'<div class="mv-seg">'+[['todos','Todos'],['mes','Este mes'],['caja','Caja chica']].map(function(x){return '<button class="'+(filtro===x[0]?'on':'')+'" onclick="S._mvGFiltro=\''+x[0]+'\';renderGastos()">'+x[1]+'</button>';}).join('')+'</div>';
+  if(!grupos.length) html+='<div class="mv-vacio">'+(S._srchGastos?'Sin resultados':'Sin gastos registrados')+'</div>';
+  grupos.forEach(function(gr){
+    html+='<div class="mv-dia">'+etq(gr.f)+'</div><div class="mv-lst">';
+    gr.items.forEach(function(g){
+      html+='<button class="mv-it" onclick="_gastoMovilVer(\''+g.id+'\')">'+ico(g)
+        +'<div class="mv-tx"><b>'+esc(g.proveedor||g.descripcion||'Gasto')+'</b><span>'+esc(lugar(g))+(g.factura?' · '+esc(g.factura):'')+'</span></div>'
+        +'<div class="mv-am"><b>'+fmt(g.valor)+'</b>'+(g.comprobante?'<span>📎</span>':'')+'</div></button>';
+    });
+    html+='</div>';
+  });
+  if(lista.length>=150) html+='<div class="mv-vacio">Mostrando los 150 más recientes · usa el buscador</div>';
+  html+='</div><button class="mv-fab" onclick="_gastoMovilNuevo()" aria-label="Nuevo gasto">+</button>';
+  form.style.display='none'; form.id='gFormCard';
+  var guard=document.createElement('div'); guard.id='gFormGuarda'; guard.style.display='none'; guard.appendChild(form);
+  c.innerHTML=html; c.appendChild(guard);
+}
+function _gastoMovilVer(id){
+  var g=S.gastos.find(function(x){return x.id===id;}); if(!g)return;
+  var lugar=g.proyectoId?(((S.proyectos||[]).find(function(x){return x.id===g.proyectoId;})||{}).nombre||'Proyecto'):g.centroId?(((S.centros||[]).find(function(x){return x.id===g.centroId;})||{}).nombre||'Centro'):'General';
+  var comp='';
+  if(g.comprobante){ if(g.comprobante.startsWith('ref:')) comp="verComprobanteGasto('"+g.id+"','Factura')"; else if(g.comprobante.startsWith('data:image')) comp="_gastoMovilImg('"+g.id+"')"; }
+  _mvHoja('<div class="mv-dh"><b>'+esc(g.proveedor||'Gasto')+'</b><span>'+fmtDate(g.fecha)+' · '+esc(lugar)+'</span></div>'
+    +'<div class="mv-big2">'+fmt(g.valor)+'</div>'
+    +'<div class="mv-kv"><div>Factura<b>'+esc(g.factura||'—')+'</b></div><div>Pagado con<b>'+(g.cajaChica?'Caja chica':'Normal')+'</b></div>'
+    +'<div style="grid-column:1/3">Descripción<b>'+esc(g.descripcion||'—')+'</b></div></div>'
+    +'<div class="mv-acts"><button onclick="_mvCerrar();editarGasto(\''+g.id+'\')"><i style="background:#EEF2FF">✏️</i>Editar</button>'
+    +'<button '+(comp?'onclick="_mvCerrar();'+comp+'"':'disabled')+'><i style="background:#ECFDF5">📎</i>'+(comp?'Comprobante':'Sin comprobante')+'</button>'
+    +'<button onclick="_mvCerrar();delGasto(\''+g.id+'\')"><i style="background:#FEF2F2">🗑</i>Eliminar</button></div>');
+}
+function _gastoMovilImg(id){ var g=S.gastos.find(function(x){return x.id===id;}); if(g&&g.comprobante)verImagen(g.comprobante,'Factura '+(g.factura||'')); }
+function _gastoMovilNuevo(editando){
+  var form=document.getElementById('gFormCard'); if(!form)return;
+  var d=_mvHoja('<div class="mv-sh-t"><b>'+(editando?'Editar gasto':'Nuevo gasto')+'</b><button class="mv-x" onclick="_mvCerrar(\'mvForm\')">✕</button></div><div id="mvFormSlot"></div>','mvForm');
+  d.classList.add('alto');
+  var cerrarOrig=d.onclick;
+  d.onclick=function(){ var g=document.getElementById('gFormGuarda'); if(g&&form){form.style.display='none';g.appendChild(form);} cerrarOrig(); };
+  form.style.display='block'; document.getElementById('mvFormSlot').appendChild(form);
+  setTimeout(function(){ var v=document.getElementById(editando?'gFact':'gValor'); if(v)v.focus(); },300);
 }
 
 function gastosIrPag(p){
   S._gastosPag=p;
+  if(_mvEsCel()&&!document.getElementById('tblGastos')){renderGastos();return;}
   // Re-render only the table body + pagination, not the whole form
   const gastosF=[...S.gastos].reverse().filter(function(g){
     var q=(S._srchGastos||'').toLowerCase();
@@ -7882,9 +8002,10 @@ function editarGasto(id){
     }
     const sp=document.getElementById('gSumarProy');if(sp)sp.checked=g.sumarAlProy!==false;
     const ccc=document.getElementById('gCajaChica');if(ccc)ccc.checked=!!g.cajaChica;
-    const btn=document.querySelector('#content .card button.btn-primary');
+    const btn=document.querySelector('#gFormCard button.btn-primary')||document.querySelector('#content .card button.btn-primary');
     if(btn){btn.textContent='✓ Actualizar Gasto';btn.style.background='#1a4a2a';btn.style.color='#80e080';}
-    (function(_e){if(_e)_e.scrollIntoView({behavior:'smooth',block:'start'});})(document.querySelector('#content .card'));
+    if(_mvEsCel()&&document.getElementById('gFormCard'))_gastoMovilNuevo(true);
+    else (function(_e){if(_e)_e.scrollIntoView({behavior:'smooth',block:'start'});})(document.querySelector('#content .card'));
     setTimeout(()=>{const f=document.getElementById('gFact');if(f){f.focus();f.select();}},80);
     setTimeout(_loadProvSelect, 150);
   },60);
