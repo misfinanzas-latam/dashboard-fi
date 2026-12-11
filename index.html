@@ -2306,7 +2306,7 @@ document.documentElement.setAttribute('data-theme',localStorage.getItem('pp_them
 
 <script>
 'use strict';
-var APP_VERSION = 'v2026-12-10-D'; // Actualizar en cada deploy
+var APP_VERSION = 'v2026-12-10-E'; // Actualizar en cada deploy
 // ── Logger condicional ────────────────────────────────────────────
 var APP_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -7184,6 +7184,8 @@ function _mvHoja(html,id){
   document.body.appendChild(d); return d;
 }
 function _mvCerrar(id){ var d=document.getElementById(id||'mvHoja'); if(d)d.onclick(); }
+function _mvRegTs(g){ if(g.creadoEn)return +g.creadoEn; if(g._ca)return +g._ca; var t=parseInt(String(g.id||'').slice(0,8),36); if(t>1.5e12&&t<4e12)return t; return g.fecha?new Date(g.fecha+'T12:00:00').getTime():0; }
+function _mvRegDia(g){ var t=_mvRegTs(g); return t?localDate(new Date(t)):(g.fecha||''); }
 function _gastosMovil(gastosF){
   var c=document.getElementById('content'); if(!c)return;
   var form=c.querySelector('.card'); if(!form)return;
@@ -7192,9 +7194,10 @@ function _gastosMovil(gastosF){
   var totMes=delMes.reduce(function(a,g){return a+(parseFloat(g.valor)||0);},0);
   var filtro=S._mvGFiltro||'todos';
   var lista=gastosF.filter(function(g){ if(filtro==='mes')return String(g.fecha||'').slice(0,7)===mes; if(filtro==='caja')return !!g.cajaChica; return true; })
-    .slice().sort(function(a,b){return String(b.fecha||'').localeCompare(String(a.fecha||''));}).slice(0,150);
+    .slice().sort(function(a,b){return _mvRegTs(b)-_mvRegTs(a);}).slice(0,200);
+  // Se agrupa por el día en que se REGISTRÓ el gasto (no por la fecha de la factura)
   var grupos=[], ult=null;
-  lista.forEach(function(g){ var f=g.fecha||''; if(f!==ult){grupos.push({f:f,items:[]});ult=f;} grupos[grupos.length-1].items.push(g); });
+  lista.forEach(function(g){ var f=_mvRegDia(g); if(f!==ult){grupos.push({f:f,items:[]});ult=f;} grupos[grupos.length-1].items.push(g); });
   var etq=function(f){ if(f===hoy)return 'HOY'; if(f===ayer)return 'AYER'; return f?String(fmtDate(f)).toUpperCase():'SIN FECHA'; };
   var ico=function(g){ var k=g.cajaChica?'caja':g.proyectoId?'proy':g.centroId?'cc':'gen', col=_MV_COL[k];
     var sv=k==='proy'?'<path d="M3 18h18"/><path d="M5 18v-3a7 7 0 0 1 14 0v3"/>':k==='caja'?'<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/>':k==='cc'?'<path d="M12 3v9l7.8 4.5A9 9 0 1 1 12 3z"/>':'<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>';
@@ -7211,12 +7214,12 @@ function _gastosMovil(gastosF){
     html+='<div class="mv-dia">'+etq(gr.f)+'</div><div class="mv-lst">';
     gr.items.forEach(function(g){
       html+='<button class="mv-it" onclick="_gastoMovilVer(\''+g.id+'\')">'+ico(g)
-        +'<div class="mv-tx"><b>'+esc(g.proveedor||g.descripcion||'Gasto')+'</b><span>'+esc(lugar(g))+(g.factura?' · '+esc(g.factura):'')+'</span></div>'
+        +'<div class="mv-tx"><b>'+esc(g.proveedor||g.descripcion||'Gasto')+'</b><span>'+esc(lugar(g))+(g.factura?' · '+esc(g.factura):'')+(g.fecha&&g.fecha!==_mvRegDia(g)?' · fact. '+fmtDate(g.fecha):'')+'</span></div>'
         +'<div class="mv-am"><b>'+fmt(g.valor)+'</b>'+(g.comprobante?'<span>📎</span>':'')+'</div></button>';
     });
     html+='</div>';
   });
-  if(lista.length>=150) html+='<div class="mv-vacio">Mostrando los 150 más recientes · usa el buscador</div>';
+  if(lista.length>=200) html+='<div class="mv-vacio">Mostrando los 200 más recientes · usa el buscador</div>';
   html+='</div><button class="mv-fab" onclick="_gastoMovilNuevo()" aria-label="Nuevo gasto">+</button>';
   form.style.display='none'; form.id='gFormCard';
   var guard=document.createElement('div'); guard.id='gFormGuarda'; guard.style.display='none'; guard.appendChild(form);
