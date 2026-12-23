@@ -13148,7 +13148,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-23-A';
+var PA_VERSION = 'v2026-12-23-B';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -15207,12 +15207,14 @@ function _paContextoSol(s) {
   var hE = hor && hor.horaEntrada, hS = hor && hor.horaSalida;
   var aMin = function(hhmm){ var q = String(hhmm || '').split(':'); return q.length > 1 ? (+q[0]) * 60 + (+q[1]) : null; };
   var minDe = function(ts){ var t = new Date(new Date(ts).toLocaleString('en-US', { timeZone:'America/El_Salvador' })); return t.getHours() * 60 + t.getMinutes(); };
+  var _horRaro = aMin(hE) != null && aMin(hS) != null && aMin(hE) >= aMin(hS);
+  var _fmtM = function(m){ return m >= 60 ? Math.floor(m/60) + ' h ' + (m%60) + ' min' : m + ' min'; };
   var out = '<div style="font-size:12px;margin-top:5px;padding:7px 9px;border-radius:8px;background:rgba(127,127,127,.08)">';
-  out += '<div><b>Horario:</b> ' + (hE ? esc(hE) + (hS ? ' – ' + esc(hS) : '') : '<i>sin horario configurado</i>') + '</div>';
+  out += '<div><b>Horario:</b> ' + (hE ? esc(hE) + (hS ? ' – ' + esc(hS) : '') : '<i>sin horario configurado</i>') + (_horRaro ? ' <b style="color:#b35900">⚠ horario mal configurado (la entrada es después de la salida); revísalo en Horarios</b>' : '') + '</div>';
   if (L === null) out += '<div><b>Marcado ese día:</b> <i>no se pudo cargar</i></div>';
   else if (L) {
     out += '<div><b>Marcado ese día (estado actual):</b> ' + (L.length ? L.map(function(m){
-      var col = /entrada/.test(m.tipo || '') ? '#1a7f37' : '#d1242f';
+      var col = m.tipo === 'entrada' ? '#1a7f37' : m.tipo === 'salida' ? '#d1242f' : '#6e7781';
       var mark = (s.marcId && m._id === s.marcId) ? ' ⟵ <i>la que se cambia</i>' : '';
       return '<span style="color:' + col + ';font-weight:700">' + esc(m.tipo || '') + ' ' + _paHoraDe(m.ts) + '</span>' + mark;
     }).join(' · ') : '<b style="color:#d1242f">ninguna</b>') + '</div>';
@@ -15222,8 +15224,8 @@ function _paContextoSol(s) {
   var ent = (L || []).filter(function(m){ return m.tipo === 'entrada'; })[0];
   var sal = (L || []).filter(function(m){ return m.tipo === 'salida'; }).slice(-1)[0];
   if (s.accion === 'agregar' && d.tipo === 'entrada' && ent) {
-    var dif = aMin(hE) != null ? aMin(hE) - minDe(ent.ts) : null;
-    diag.push('Ya existe entrada a las <b>' + _paHoraDe(ent.ts) + '</b>' + (dif > 0 ? ', <b>' + dif + ' min antes</b> de su horario, sin autorización' : '') + '. Se pide registrarla a las <b>' + _paHoraDe(d.ts) + '</b>' + (dif > 0 ? ' (no contar el tiempo antes del horario)' : '') + '.');
+    var dif = (aMin(hE) != null && !_horRaro) ? aMin(hE) - minDe(ent.ts) : null;
+    diag.push('Ya existe entrada a las <b>' + _paHoraDe(ent.ts) + '</b>' + (dif > 0 ? ', <b>' + _fmtM(dif) + ' antes</b> de su horario, sin autorización' : '') + '. Se pide registrarla a las <b>' + _paHoraDe(d.ts) + '</b>' + (dif > 0 ? ' (no contar el tiempo antes del horario)' : '') + '.');
   } else if (s.accion === 'agregar' && d.tipo === 'entrada' && L && !ent) {
     diag.push('No tiene entrada ese día: se pide <b>agregarla</b> a las ' + _paHoraDe(d.ts) + '.');
   } else if (s.accion === 'agregar' && d.tipo === 'salida' && sal) {
@@ -15236,7 +15238,7 @@ function _paContextoSol(s) {
   }
   if (s.accion !== 'eliminar' && d.ts && aMin(hE) != null && d.tipo === 'entrada') {
     var r = minDe(d.ts) - aMin(hE);
-    if (r > 0) diag.push('Con el cambio quedaría <b>' + r + ' min tarde</b>.');
+    if (r > 0 && !_horRaro) diag.push('Con el cambio quedaría <b>' + _fmtM(r) + ' tarde</b>.');
   }
   if (diag.length) out += '<div style="margin-top:3px"><b>Qué cambia:</b> ' + diag.join(' ') + '</div>';
   return out + '</div>';
