@@ -13148,7 +13148,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-23-B';
+var PA_VERSION = 'v2026-12-23-C';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -15240,7 +15240,30 @@ function _paContextoSol(s) {
     var r = minDe(d.ts) - aMin(hE);
     if (r > 0 && !_horRaro) diag.push('Con el cambio quedaría <b>' + _fmtM(r) + ' tarde</b>.');
   }
-  if (diag.length) out += '<div style="margin-top:3px"><b>Qué cambia:</b> ' + diag.join(' ') + '</div>';
+  // Cuadro comparativo: Hoy | Cambio solicitado | Diferencia (una fila por cambio)
+  var filas = [];
+  var nom = function(t){ return ({ entrada:'Entrada', salida:'Salida', almuerzo_salida:'Sale a almorzar', almuerzo_regreso:'Regresa de almorzar' })[t] || (t || ''); };
+  var dif = function(a, b){ if (!a || !b) return '—'; var m = Math.round((b - a) / 60000); if (!m) return 'sin cambio'; var x = _fmtM(Math.abs(m)); return (m > 0 ? '+' : '−') + x + (m > 0 ? ' (más tarde)' : ' (más temprano)'); };
+  var cambios = s.cambios && s.cambios.length ? s.cambios : [s];
+  cambios.forEach(function(c){
+    var cd = c.datos || {}, ca = c.antes || {}, hoy = null;
+    if (c.accion === 'editar' || c.accion === 'eliminar') hoy = ca.ts ? ca : null;
+    else hoy = (L || []).filter(function(m){ return m.tipo === cd.tipo; })[0] || null;
+    var tHoy = hoy ? nom(hoy.tipo) + ' ' + _paHoraDe(hoy.ts) : '<i>no hay</i>';
+    var tPed = c.accion === 'eliminar' ? '<b style="color:#d1242f">Eliminar</b>' : nom(cd.tipo) + ' ' + _paHoraDe(cd.ts);
+    var tDif = c.accion === 'eliminar' ? 'se quita la marca' : (hoy ? dif(hoy.ts, cd.ts) : 'se agrega (no existía)');
+    if (!_horRaro && cd.tipo === 'entrada' && c.accion !== 'eliminar' && aMin(hE) != null) {
+      var r = minDe(cd.ts) - aMin(hE); if (r > 0) tDif += ' · queda ' + _fmtM(r) + ' tarde';
+    }
+    var bts = cambios.length > 1 ? '<td><button onclick="_paAutDecidir(\'sol\',\'' + c._id + '\',true)" style="padding:4px 8px;border:none;border-radius:6px;background:#238636;color:#fff;font-weight:700;margin:1px">✓</button><button onclick="_paAutDecidir(\'sol\',\'' + c._id + '\',false)" style="padding:4px 8px;border:none;border-radius:6px;background:#da3633;color:#fff;font-weight:700;margin:1px">✕</button></td>' : '';
+    filas.push('<tr><td>' + tHoy + '</td><td><b>' + tPed + '</b>' + (cambios.length > 1 && c.motivo ? '<div style="font-weight:400;color:var(--muted)">' + esc(c.motivo) + '</div>' : '') + '</td><td>' + tDif + '</td>' + bts + '</tr>');
+  });
+  var td = 'padding:4px 6px;border:1px solid var(--border);text-align:left;vertical-align:top';
+  out += '<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:12px">'
+    + '<tr style="background:rgba(127,127,127,.12)"><th style="' + td + '">Qué está hoy</th><th style="' + td + '">Cambio solicitado</th><th style="' + td + '">Diferencia</th>' + (cambios.length > 1 ? '<th style="' + td + '"></th>' : '') + '</tr>'
+    + filas.join('').replace(/<td>/g, '<td style="' + td + '">') + '</table>';
+  if (ent && s.accion === 'agregar' && (s.datos||{}).tipo === 'entrada' && !_horRaro && aMin(hE) != null && aMin(hE) - minDe(ent.ts) > 0)
+    out += '<div style="margin-top:4px;color:#b35900">Marcó antes de su horario sin autorización; al autorizar se toma desde la hora solicitada.</div>';
   return out + '</div>';
 }
 function paVerAutorizaciones() {
@@ -15261,17 +15284,19 @@ function _paPintarAutorizaciones() {
     + '<button onclick="document.getElementById(\'paAutOv\').remove()" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:12px">Cerrar</button></div>'
     + '<div style="overflow:auto;padding:10px 14px 14px">';
   if (!total) h += '<div style="padding:28px;text-align:center;color:#1a7f37;font-weight:700">✅ No hay nada pendiente de autorizar</div>';
-  A.sol.forEach(function(s){
+  var _grp = {}, _sol2 = [];
+  A.sol.forEach(function(s){ var k = s.empleadoId + '|' + s.fecha; if (_grp[k]) { _grp[k].cambios.push(s); _grp[k]._ids.push(s._id); } else { var g = Object.assign({}, s, { cambios:[s], _ids:[s._id] }); _grp[k] = g; _sol2.push(g); } });
+  _sol2.forEach(function(s){
     var antes = s.antes || {}, d = s.datos || {};
     var det = s.accion === 'editar' ? 'Antes: <b>' + esc(antes.tipo || '') + ' ' + _paHoraDe(antes.ts) + '</b> (' + esc(antes.fecha || '') + ') → Después: <b>' + esc(d.tipo || '') + ' ' + _paHoraDe(d.ts) + '</b> (' + esc(d.fecha || '') + ')'
             : s.accion === 'eliminar' ? 'Se eliminará: <b>' + esc(antes.tipo || '') + ' ' + _paHoraDe(antes.ts) + '</b>'
             : 'Se agregará: <b>' + esc(d.tipo || '') + ' ' + _paHoraDe(d.ts) + '</b>';
     h += '<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px">'
-      + '<div style="font-size:13px;font-weight:800">' + (ACC[s.accion] || esc(s.accion)) + ' · ' + esc(s.empleadoNombre || '') + ' <span style="font-weight:500;color:var(--muted)">· ' + esc(s.fecha || '') + '</span></div>'
-      + '<div style="font-size:12.5px;margin-top:3px">' + det + '</div>' + _paContextoSol(s)
-      + '<div style="font-size:12px;margin-top:3px"><b>Motivo:</b> ' + esc(s.motivo || '') + '</div>'
+      + '<div style="font-size:13px;font-weight:800">' + (s.cambios.length > 1 ? '🕘 Cambios de marcación' : (ACC[s.accion] || esc(s.accion))) + ' · ' + esc(s.empleadoNombre || '') + ' <span style="font-weight:500;color:var(--muted)">· ' + esc(s.fecha || '') + '</span></div>'
+      + _paContextoSol(s)
+      + (s.cambios.length > 1 ? '<div style="font-size:12px;margin-top:3px">' + s.cambios.length + ' cambios solicitados: autoriza o rechaza cada fila.</div>' : '<div style="font-size:12px;margin-top:3px"><b>Motivo:</b> ' + esc(s.motivo || '') + '</div>')
       + '<div style="font-size:11px;color:var(--muted);margin-top:2px">Solicitado por ' + esc(s.solicitadoPor || '') + ' · ' + new Date(s.solicitadoTs || 0).toLocaleString('es-SV', { timeZone:'America/El_Salvador' }) + '</div>'
-      + '<div style="display:flex;gap:6px;margin-top:8px">' + btn('✓ Autorizar', "_paAutDecidir('sol','" + s._id + "',true)", '#238636') + btn('✕ Rechazar', "_paAutDecidir('sol','" + s._id + "',false)", '#da3633') + '</div></div>';
+      + (s.cambios.length > 1 ? '' : '<div style="display:flex;gap:6px;margin-top:8px">' + btn('✓ Autorizar', "_paAutDecidir('sol','" + s._id + "',true)", '#238636') + btn('✕ Rechazar', "_paAutDecidir('sol','" + s._id + "',false)", '#da3633') + '</div>') + '</div>';
   });
   (A.hor || []).forEach(function(x){
     var hh = function(o){ return o ? esc((o.horaEntrada || '—') + '–' + (o.horaSalida || '—')) + (o.horarioDias ? ' (por día)' : '') : '<i>horario general</i>'; };
