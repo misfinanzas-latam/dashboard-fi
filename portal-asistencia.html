@@ -5945,6 +5945,7 @@ function _paZonaResumenLlave() {
     if (PA.adminNombre !== _paNombreLlave()) return;
     var K = 'pa_fz_visto_' + PA.empresa, desde = 0;
     try { desde = +localStorage.getItem(K) || 0; } catch(e) {}
+    try { var _kz = 'pa_fz_leido_' + PA.empresa; if (Date.now() - (+localStorage.getItem(_kz) || 0) < 6*3600000) return; localStorage.setItem(_kz, Date.now()); } catch(e) {}
     paDb.collection('paNotificaciones').where('empresa','==',PA.empresa).where('tipo','==','FUERA_ZONA').get().then(function(sn){
       var L = []; sn.forEach(function(d){ var x = d.data(); x._id = d.id; if ((x.decididoTs || x.justificacionTs || x.ts || 0) > desde) L.push(x); });
       if (!L.length) return;
@@ -13148,7 +13149,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-23-C';
+var PA_VERSION = 'v2026-12-23-D';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -14977,6 +14978,7 @@ function _paSolicitarCambioMarc(sol) {
     empresa: PA.empresa, tipo: 'CAMBIO_MARCACION', estado: 'pendiente_autorizacion',
     solicitadoPor: (typeof _paQuien === 'function' ? _paQuien() : _paQuien()), solicitadoTs: Date.now(), ts: Date.now()
   }, sol)).then(function(){
+    _PA_AUT_CACHE = null;
     paToast('📨 Solicitud enviada — se aplicará cuando ' + _paNombreLlave() + ' la autorice');
     if (typeof _paAvisoAutorizaciones === 'function') _paAvisoAutorizaciones();
     return true;
@@ -15165,7 +15167,15 @@ function _paSolicitarAccionSensible(o) {
 }
 
 // ── 3) BANDEJA DE AUTORIZACIONES (solo WVillanuevaU decide) ────────
-function _paCargarAutorizaciones() {
+var _PA_AUT_CACHE = null;   // { t, p } — bandeja compartida 2 min entre chip, pre-cierre y bandeja
+function _paCargarAutorizaciones(conContexto) {
+  if (_PA_AUT_CACHE && Date.now() - _PA_AUT_CACHE.t < 120000 && (!conContexto || _PA_AUT_CACHE.ctx)) return _PA_AUT_CACHE.p;
+  var pr = _paCargarAutorizaciones0(conContexto);
+  _PA_AUT_CACHE = { t: Date.now(), p: pr, ctx: !!conContexto };
+  pr.catch(function(){ _PA_AUT_CACHE = null; });
+  return pr;
+}
+function _paCargarAutorizaciones0(conContexto) {
   var S = { source:'server' }, E = PA.empresa;
   return Promise.all([
     paDb.collection('paNotificaciones').where('empresa','==',E).where('estado','==','pendiente_autorizacion').get(S).catch(function(){ return { forEach:function(){} }; }),
@@ -15178,7 +15188,7 @@ function _paCargarAutorizaciones() {
     r[1].forEach(function(d){ var x = d.data(); x._id = d.id; if (x.esAjuste) aj.push(x); });
     // Contexto: marcaciones actuales del día y horario de cada solicitud
     var claves = {};
-    sol.forEach(function(x){ if (x.empleadoId && x.fecha) claves[x.empleadoId + '|' + x.fecha] = 1; });
+    if (conContexto) sol.forEach(function(x){ if (x.empleadoId && x.fecha) claves[x.empleadoId + '|' + x.fecha] = 1; });
     return Promise.all(Object.keys(claves).map(function(k){
       var p = k.split('|');
       return paDb.collection('paMarcaciones').where('empleadoId','==',p[0]).where('fecha','==',p[1]).get()
@@ -15196,7 +15206,7 @@ function _paContextoSolTxt(s) {
   var ped = s.accion === 'editar' ? (a.tipo || '') + ' ' + _paHoraDe(a.ts) + ' → ' + (d.tipo || '') + ' ' + _paHoraDe(d.ts)
           : s.accion === 'eliminar' ? 'quitar ' + (a.tipo || '') + ' ' + _paHoraDe(a.ts)
           : 'agregar ' + (d.tipo || '') + ' ' + _paHoraDe(d.ts);
-  return 'marcado: ' + act + ' · pide: ' + ped;
+  return (s._marcsDia ? 'marcado: ' + act + ' · ' : '') + 'pide: ' + ped;
 }
 // Explica qué hay hoy, qué se pide y por qué (para autorizar con info completa)
 function _paContextoSol(s) {
@@ -15268,7 +15278,8 @@ function _paContextoSol(s) {
 }
 function paVerAutorizaciones() {
   paToast('Cargando autorizaciones…');
-  _paCargarAutorizaciones().then(function(A){ window._paAut = A; _paPintarAutorizaciones(); }).catch(function(e){ paToast('Error: ' + e.message, true); });
+  _PA_AUT_CACHE = null;
+  _paCargarAutorizaciones(true).then(function(A){ window._paAut = A; _paPintarAutorizaciones(); }).catch(function(e){ paToast('Error: ' + e.message, true); });
 }
 function _paPintarAutorizaciones() {
   var A = window._paAut; if (!A) return;
@@ -15345,7 +15356,19 @@ function _paAutDecidir(clase, id, autorizar) {
   var A = window._paAut || { sol:[], aj:[], hor:[], sen:[] };
   var it = ({ sol:A.sol, aj:A.aj, hor:A.hor || [], sen:A.sen || [] })[clase].find(function(x){ return x._id === id; });
   if (!it) return;
-  var fin = function(msg){ paToast(msg); paVerAutorizaciones(); if (typeof _paAvisoAutorizaciones === 'function') _paAvisoAutorizaciones(); if (document.getElementById('paHojaOv')) paVerHojaAjustes(); };
+  var fin = function(msg){
+    paToast(msg);
+    // Sin recargar toda la bandeja: se quita el elemento y solo se relee el día afectado (ahorro de lecturas)
+    var L0 = ({ sol:A.sol, aj:A.aj, hor:A.hor || [], sen:A.sen || [] })[clase], ix = L0.indexOf(it); if (ix >= 0) L0.splice(ix, 1);
+    _PA_AUT_CACHE = null;
+    var mismos = clase === 'sol' ? A.sol.filter(function(x){ return x.empleadoId === it.empleadoId && x.fecha === it.fecha; }) : [];
+    var pinta = function(){ if (document.getElementById('paAutOv')) _paPintarAutorizaciones(); _paChipAut(A); };
+    if (mismos.length) paDb.collection('paMarcaciones').where('empleadoId','==',it.empleadoId).where('fecha','==',it.fecha).get().then(function(sn){
+        var L = []; sn.forEach(function(d){ var m = d.data(); m._id = d.id; L.push(m); }); L.sort(function(a,b){ return (a.ts||0)-(b.ts||0); });
+        mismos.forEach(function(x){ x._marcsDia = L; }); pinta(); }).catch(pinta);
+    else pinta();
+    if (document.getElementById('paHojaOv')) paVerHojaAjustes();
+  };
   var fallo = function(e){ paToast('Error: ' + e.message, true); };
   var hacer = function(){
     if (!autorizar) {
@@ -15387,7 +15410,10 @@ function _paAutDecidir(clase, id, autorizar) {
 // Aviso flotante en el panel admin: cuántas autorizaciones hay pendientes
 function _paAvisoAutorizaciones() {
   if (!paDb || !PA.empresa || !document.getElementById('paAdminPanel')) return;
-  _paCargarAutorizaciones().then(function(A){
+  _paCargarAutorizaciones().then(function(A){ _paChipAut(A); }).catch(function(){});
+}
+function _paChipAut(A) {
+  (function(){
     var n = A.sol.length + A.aj.length + (A.hor || []).length + (A.sen || []).length, chip = document.getElementById('paAutChip');
     if (!n) { if (chip) chip.remove(); return; }
     if (!chip) {
@@ -15397,7 +15423,7 @@ function _paAvisoAutorizaciones() {
       document.body.appendChild(chip);
     }
     chip.textContent = '🔑 ' + n + ' por autorizar';
-  }).catch(function(){});
+  })();
 }
 
 // ── 4) Ajustes autorizados al pie del reporte ──────────────────────
