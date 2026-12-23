@@ -2,7 +2,7 @@
 // SERVICE WORKER — Dashboard FI / Portal Asistencia
 // ══════════════════════════════════════════════════════
 
-const CACHE_NAME = 'dashboard-fi-v10';
+const CACHE_NAME = 'dashboard-fi-v11';
 // (v2026-12-10) Funcionar sin internet: la página y las librerías (Firebase, etc.) quedan
 // guardadas en el teléfono. Las páginas se buscan primero en internet (para recibir
 // actualizaciones) y si no hay señal se usa la copia guardada. Las librerías con versión
@@ -12,7 +12,7 @@ const urlsToCache = [
   './',
   './index.html',
   './portal-asistencia.html',
-  './uso-monitor.js?v=8',
+  './uso-monitor.js?v=9',
   './manifest-asistencia.json',
   './icons/asistencia-192.png?v=2',
   'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',

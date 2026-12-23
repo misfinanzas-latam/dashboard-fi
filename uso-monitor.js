@@ -27,15 +27,31 @@
     var so = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? ((ua.match(/Android[^;)]*;\s*([^;)]+?)\s*(Build|\))/) || [])[1] || 'Android') : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'Otro';
     var nav = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Nav';
     var pwa = false; try { pwa = window.matchMedia('(display-mode: standalone)').matches; } catch (e) {}
-    return { id: id, desc: so + ' · ' + nav + (pwa ? ' (app instalada)' : '') };
+    var nom = ''; try { nom = localStorage.getItem('uso_disp_nombre') || ''; } catch (e) {}
+    return { id: id, pc: /Windows|Mac|Linux/.test(so) && !/Android/.test(ua), nombre: nom, desc: (nom ? '🏷 ' + nom + ' · ' : '') + so + ' · ' + nav + (pwa ? ' (app instalada)' : '') };
   })();
   function usuarioActual() {
     try {
       if (window.PA) { if (PA.adminNombre) return 'Admin: ' + (/[0-9@!#$%&*?=+]/.test(PA.adminNombre) ? '(nombre no válido)' : PA.adminNombre); if (PA.empleado && PA.empleado.nombre) return 'Empleado: ' + PA.empleado.nombre; }
       /* global S */ if (typeof S !== 'undefined' && S && S.currentUser) return S.currentUser.nombre || S.currentUser.email || 'usuario';
     } catch (e) {}
-    return 'sin sesión';
+    var ult = ''; try { ult = localStorage.getItem('uso_disp_ultimo') || ''; } catch (e) {}
+    return 'sin sesión' + (ult ? ' (último: ' + ult + ')' : '');
   }
+  // Recuerda quién usó este equipo por última vez (para identificar lecturas "sin sesión")
+  setInterval(function () { try { var u = usuarioActual(); if (!/^sin sesión/.test(u)) localStorage.setItem('uso_disp_ultimo', u); } catch (e) {} }, 60000);
+  // En computadoras: pedir una sola vez un nombre para el equipo (aviso pequeño, no bloquea)
+  setTimeout(function () {
+    try {
+      if (!DISP.pc || DISP.nombre || localStorage.getItem('uso_disp_nombre_no')) return;
+      var b = document.createElement('div');
+      b.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:9990;background:#1f2328;color:#fff;padding:10px 12px;border-radius:12px;font:13px system-ui;box-shadow:0 6px 20px rgba(0,0,0,.35);display:flex;gap:6px;align-items:center;max-width:94vw';
+      b.innerHTML = '🏷 Nombre de esta computadora: <input id="usoNomPc" placeholder="Ej. PC Daniel" style="padding:5px 7px;border-radius:7px;border:none;width:130px;font:13px system-ui"><button id="usoNomOk" style="padding:5px 9px;border:none;border-radius:7px;background:#2ea043;color:#fff;font-weight:700;cursor:pointer">Guardar</button><button id="usoNomNo" style="padding:5px 8px;border:none;border-radius:7px;background:#57606a;color:#fff;cursor:pointer">Luego</button>';
+      document.body.appendChild(b);
+      document.getElementById('usoNomOk').onclick = function () { var v = String(document.getElementById('usoNomPc').value || '').trim().slice(0, 30); if (!v) return; localStorage.setItem('uso_disp_nombre', v); DISP.nombre = v; DISP.desc = '🏷 ' + v + ' · ' + DISP.desc.replace(/^🏷 [^·]*· /, ''); b.remove(); };
+      document.getElementById('usoNomNo').onclick = function () { localStorage.setItem('uso_disp_nombre_no', '1'); b.remove(); };
+    } catch (e) {}
+  }, 8000);
   var _db = null;          // instancia de Firestore (se toma de la primera operación)
   var _interno = false;    // true mientras el monitor hace sus propias operaciones
   var _pend = {};          // { dia: { r, w, k:{clave:n} } }
