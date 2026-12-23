@@ -13148,7 +13148,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-10-E';
+var PA_VERSION = 'v2026-12-23-A';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
@@ -13903,7 +13903,7 @@ window.addEventListener('DOMContentLoaded', function() {
       var AUT = r[7] || { sol:[], aj:[] };
       AUT.sol.forEach(function(x){
         cats.aut.items.push({ id:x._id, empId:x.empleadoId, emp:x.empleadoNombre || _nomEmp(x.empleadoId), fecha:x.fecha || '',
-          det:({ editar:'Editar marcación', agregar:'Agregar marcación', eliminar:'Eliminar marcación' })[x.accion] + ' · ' + (x.motivo || '') + ' · solicitado por ' + (x.solicitadoPor || '') });
+          det:({ editar:'Editar marcación', agregar:'Agregar marcación', eliminar:'Eliminar marcación' })[x.accion] + ' · ' + _paContextoSolTxt(x) + ' · ' + (x.motivo || '') + ' · solicitado por ' + (x.solicitadoPor || '') });
       });
       (AUT.hor || []).forEach(function(x){
         cats.aut.items.push({ id:x._id, empId:x.empleadoId || '', emp:x.alcance === 'general' ? 'Horario general' : (x.empleadoNombre || _nomEmp(x.empleadoId)), fecha:'',
@@ -15176,8 +15176,70 @@ function _paCargarAutorizaciones() {
     var sen = [];
     r[0].forEach(function(d){ var x = d.data(); x._id = d.id; if (x.tipo === 'CAMBIO_MARCACION') sol.push(x); else if (x.tipo === 'CAMBIO_HORARIO') hor.push(x); else if (x.tipo === 'ACCION_SENSIBLE' || x.tipo === 'JORNADA_EXCESIVA') sen.push(x); });
     r[1].forEach(function(d){ var x = d.data(); x._id = d.id; if (x.esAjuste) aj.push(x); });
-    return { sol:sol, aj:aj, hor:hor, sen:sen };
+    // Contexto: marcaciones actuales del día y horario de cada solicitud
+    var claves = {};
+    sol.forEach(function(x){ if (x.empleadoId && x.fecha) claves[x.empleadoId + '|' + x.fecha] = 1; });
+    return Promise.all(Object.keys(claves).map(function(k){
+      var p = k.split('|');
+      return paDb.collection('paMarcaciones').where('empleadoId','==',p[0]).where('fecha','==',p[1]).get()
+        .then(function(sn){ var L = []; sn.forEach(function(d){ var m = d.data(); m._id = d.id; L.push(m); }); L.sort(function(a,b){ return (a.ts||0)-(b.ts||0); }); claves[k] = L; })
+        .catch(function(){ claves[k] = null; });
+    })).then(function(){
+      sol.forEach(function(x){ x._marcsDia = claves[x.empleadoId + '|' + x.fecha]; });
+      return { sol:sol, aj:aj, hor:hor, sen:sen };
+    });
   });
+}
+function _paContextoSolTxt(s) {
+  var L = s._marcsDia || [], d = s.datos || {}, a = s.antes || {};
+  var act = L.length ? L.map(function(m){ return (m.tipo || '') + ' ' + _paHoraDe(m.ts); }).join(', ') : 'sin marcas';
+  var ped = s.accion === 'editar' ? (a.tipo || '') + ' ' + _paHoraDe(a.ts) + ' → ' + (d.tipo || '') + ' ' + _paHoraDe(d.ts)
+          : s.accion === 'eliminar' ? 'quitar ' + (a.tipo || '') + ' ' + _paHoraDe(a.ts)
+          : 'agregar ' + (d.tipo || '') + ' ' + _paHoraDe(d.ts);
+  return 'marcado: ' + act + ' · pide: ' + ped;
+}
+// Explica qué hay hoy, qué se pide y por qué (para autorizar con info completa)
+function _paContextoSol(s) {
+  var L = s._marcsDia, d = s.datos || {}, antes = s.antes || {};
+  var emp = (PA.empleados || []).find(function(e){ return e.id === s.empleadoId; });
+  var dow = s.fecha ? new Date(s.fecha + 'T12:00:00').getDay() : null;
+  var hor = null; try { hor = _horarioDeEmp(emp || { id: s.empleadoId }, dow); } catch(e) {}
+  var hE = hor && hor.horaEntrada, hS = hor && hor.horaSalida;
+  var aMin = function(hhmm){ var q = String(hhmm || '').split(':'); return q.length > 1 ? (+q[0]) * 60 + (+q[1]) : null; };
+  var minDe = function(ts){ var t = new Date(new Date(ts).toLocaleString('en-US', { timeZone:'America/El_Salvador' })); return t.getHours() * 60 + t.getMinutes(); };
+  var out = '<div style="font-size:12px;margin-top:5px;padding:7px 9px;border-radius:8px;background:rgba(127,127,127,.08)">';
+  out += '<div><b>Horario:</b> ' + (hE ? esc(hE) + (hS ? ' – ' + esc(hS) : '') : '<i>sin horario configurado</i>') + '</div>';
+  if (L === null) out += '<div><b>Marcado ese día:</b> <i>no se pudo cargar</i></div>';
+  else if (L) {
+    out += '<div><b>Marcado ese día (estado actual):</b> ' + (L.length ? L.map(function(m){
+      var col = /entrada/.test(m.tipo || '') ? '#1a7f37' : '#d1242f';
+      var mark = (s.marcId && m._id === s.marcId) ? ' ⟵ <i>la que se cambia</i>' : '';
+      return '<span style="color:' + col + ';font-weight:700">' + esc(m.tipo || '') + ' ' + _paHoraDe(m.ts) + '</span>' + mark;
+    }).join(' · ') : '<b style="color:#d1242f">ninguna</b>') + '</div>';
+  }
+  // Diagnóstico
+  var diag = [];
+  var ent = (L || []).filter(function(m){ return m.tipo === 'entrada'; })[0];
+  var sal = (L || []).filter(function(m){ return m.tipo === 'salida'; }).slice(-1)[0];
+  if (s.accion === 'agregar' && d.tipo === 'entrada' && ent) {
+    var dif = aMin(hE) != null ? aMin(hE) - minDe(ent.ts) : null;
+    diag.push('Ya existe entrada a las <b>' + _paHoraDe(ent.ts) + '</b>' + (dif > 0 ? ', <b>' + dif + ' min antes</b> de su horario, sin autorización' : '') + '. Se pide registrarla a las <b>' + _paHoraDe(d.ts) + '</b>' + (dif > 0 ? ' (no contar el tiempo antes del horario)' : '') + '.');
+  } else if (s.accion === 'agregar' && d.tipo === 'entrada' && L && !ent) {
+    diag.push('No tiene entrada ese día: se pide <b>agregarla</b> a las ' + _paHoraDe(d.ts) + '.');
+  } else if (s.accion === 'agregar' && d.tipo === 'salida' && sal) {
+    diag.push('Ya existe salida a las <b>' + _paHoraDe(sal.ts) + '</b>; se pide otra a las <b>' + _paHoraDe(d.ts) + '</b>.');
+  } else if (s.accion === 'agregar' && d.tipo === 'salida' && L && !sal) {
+    diag.push('No tiene salida ese día: se pide <b>agregarla</b> a las ' + _paHoraDe(d.ts) + '.');
+  } else if (s.accion === 'editar' && antes.ts && d.ts) {
+    var mv = Math.round((d.ts - antes.ts) / 60000);
+    diag.push('Cambia de <b>' + _paHoraDe(antes.ts) + '</b> a <b>' + _paHoraDe(d.ts) + '</b> (' + (mv > 0 ? '+' : '') + mv + ' min).');
+  }
+  if (s.accion !== 'eliminar' && d.ts && aMin(hE) != null && d.tipo === 'entrada') {
+    var r = minDe(d.ts) - aMin(hE);
+    if (r > 0) diag.push('Con el cambio quedaría <b>' + r + ' min tarde</b>.');
+  }
+  if (diag.length) out += '<div style="margin-top:3px"><b>Qué cambia:</b> ' + diag.join(' ') + '</div>';
+  return out + '</div>';
 }
 function paVerAutorizaciones() {
   paToast('Cargando autorizaciones…');
@@ -15204,7 +15266,7 @@ function _paPintarAutorizaciones() {
             : 'Se agregará: <b>' + esc(d.tipo || '') + ' ' + _paHoraDe(d.ts) + '</b>';
     h += '<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px">'
       + '<div style="font-size:13px;font-weight:800">' + (ACC[s.accion] || esc(s.accion)) + ' · ' + esc(s.empleadoNombre || '') + ' <span style="font-weight:500;color:var(--muted)">· ' + esc(s.fecha || '') + '</span></div>'
-      + '<div style="font-size:12.5px;margin-top:3px">' + det + '</div>'
+      + '<div style="font-size:12.5px;margin-top:3px">' + det + '</div>' + _paContextoSol(s)
       + '<div style="font-size:12px;margin-top:3px"><b>Motivo:</b> ' + esc(s.motivo || '') + '</div>'
       + '<div style="font-size:11px;color:var(--muted);margin-top:2px">Solicitado por ' + esc(s.solicitadoPor || '') + ' · ' + new Date(s.solicitadoTs || 0).toLocaleString('es-SV', { timeZone:'America/El_Salvador' }) + '</div>'
       + '<div style="display:flex;gap:6px;margin-top:8px">' + btn('✓ Autorizar', "_paAutDecidir('sol','" + s._id + "',true)", '#238636') + btn('✕ Rechazar', "_paAutDecidir('sol','" + s._id + "',false)", '#da3633') + '</div></div>';
