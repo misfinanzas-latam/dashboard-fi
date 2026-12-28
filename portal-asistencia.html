@@ -6151,6 +6151,11 @@ function paInitCanje() {
       pendBox.style.display = 'block';
       pendBox.innerHTML = 'Periodo activo: <strong>' + ps + '</strong>'
         + (disponible <= 0 ? '. Sin horas disponibles en este periodo.' : '.');
+      var _fmtF = function(f){ var q = f.split('-'); return q[2] + '/' + q[1] + '/' + q[0]; };
+      var _av = '<div style="margin-top:6px;font-size:12px">⏳ Las horas para canje <b>vencen 2 meses después de acreditadas</b>; se usan primero las más antiguas.</div>';
+      if (sal.porVencer && sal.porVencer.length) _av += '<div style="margin-top:6px;padding:8px;border-radius:8px;background:#fff4e5;color:#8a4b00;font-weight:700">⚠ Por vencer: ' + sal.porVencer.map(function(p){ return p.h.toFixed(1) + ' h ' + (p.t === 'n' ? 'nocturnas' : 'diurnas') + ' el ' + _fmtF(p.vence); }).join(' · ') + '. Canjéalas antes de esa fecha.</div>';
+      if ((sal.vencidoDiurna || 0) + (sal.vencidoNocturna || 0) > 0.05) _av += '<div style="margin-top:6px;font-size:12px;color:#d1242f">Horas vencidas sin canjear: ' + ((sal.vencidoDiurna || 0) + (sal.vencidoNocturna || 0)).toFixed(1) + ' h</div>';
+      pendBox.innerHTML += _av;
     }
   }).catch(function(e){
     console.warn('[paInitCanje]', e && e.message);
@@ -9976,7 +9981,46 @@ function _paSaldoDesdeDocs(heDocs, canjeDocs, excluirId, periodo) {
     d -= x.d; n -= x.n;
     if (c.estado === 'pendiente_aprobacion') { rd += x.d; rn += x.n; }
   });
-  return { diurna: Math.max(0,d), nocturna: Math.max(0,n), heDiurna: heD, heNocturna: heN, reservadoDiurna: rd, reservadoNocturna: rn };
+  var out = { diurna: Math.max(0,d), nocturna: Math.max(0,n), heDiurna: heD, heNocturna: heN, reservadoDiurna: rd, reservadoNocturna: rn };
+  if (periodo === undefined) _paAplicarVencimiento(out, heDocs, canjeDocs, excluirId);
+  return out;
+}
+// Vencimiento de horas para canje: 2 meses (60 días) desde que se acreditan.
+// Los canjes consumen primero las horas más antiguas (PEPS). Lo acreditado antes del
+// 28-12-2026 cuenta sus 2 meses desde esa fecha (no se pierde de golpe lo ya ganado).
+var PA_VENCE_DIAS = 60, PA_VENCE_INICIO = '2026-12-28';
+function _paAplicarVencimiento(out, heDocs, canjeDocs, excluirId) {
+  try {
+    var hoy = paHoy(), lotes = { d: [], n: [] };
+    (heDocs || []).forEach(function(h){
+      if (h.estado !== 'aprobado' || (h.empresa && h.empresa !== PA.empresa)) return;
+      var t = h.tipo === 'nocturna' ? 'n' : h.tipo === 'diurna' ? 'd' : null; if (!t) return;
+      var _at = h.aprobadoTs && h.aprobadoTs.toMillis ? h.aprobadoTs.toMillis() : (h.aprobadoTs && h.aprobadoTs.seconds ? h.aprobadoTs.seconds * 1000 : h.aprobadoTs); var acr = _at ? localDateSV(_at) : (h.fecha || hoy);
+      var base = acr < PA_VENCE_INICIO ? PA_VENCE_INICIO : acr;
+      lotes[t].push({ acr: acr, vence: _paFechaMasDias(base, PA_VENCE_DIAS), h: parseFloat(h.horas || 0) });
+    });
+    lotes.d.sort(function(a,b){ return a.acr < b.acr ? -1 : 1; }); lotes.n.sort(function(a,b){ return a.acr < b.acr ? -1 : 1; });
+    var cjs = (canjeDocs || []).filter(function(c){ return !(excluirId && c.id === excluirId) && !(c.empresa && c.empresa !== PA.empresa) && _PA_CANJE_CONSUME[c.estado]; })
+      .sort(function(a,b){ return (_paFechaCanje(a) || '') < (_paFechaCanje(b) || '') ? -1 : 1; });
+    cjs.forEach(function(c){
+      var x = _paHorasDeCanje(c), f = _paFechaCanje(c) || hoy;
+      [['d', x.d], ['n', x.n]].forEach(function(p){
+        var resto = p[1];
+        lotes[p[0]].forEach(function(l){ if (resto <= 0 || l.h <= 0 || l.vence < f) return; var u = Math.min(l.h, resto); l.h -= u; resto -= u; });
+        // si no alcanzó con lotes vigentes, se descuenta de los más antiguos que queden
+        lotes[p[0]].forEach(function(l){ if (resto <= 0 || l.h <= 0) return; var u = Math.min(l.h, resto); l.h -= u; resto -= u; });
+      });
+    });
+    var vig = { d: 0, n: 0 }, venc = { d: 0, n: 0 }, prox = [];
+    ['d','n'].forEach(function(t){ lotes[t].forEach(function(l){
+      if (l.h <= 0.001) return;
+      if (l.vence <= hoy) venc[t] += l.h; else { vig[t] += l.h; if (l.vence <= _paFechaMasDias(hoy, 15)) prox.push({ t: t, h: l.h, vence: l.vence }); }
+    }); });
+    out.diurna = Math.min(out.diurna, vig.d); out.nocturna = Math.min(out.nocturna, vig.n);
+    out.vencidoDiurna = venc.d; out.vencidoNocturna = venc.n;
+    out.porVencer = prox.sort(function(a,b){ return a.vence < b.vence ? -1 : 1; });
+    out.lotesVigentes = lotes;
+  } catch(e) { console.warn('[Vencimiento]', e && e.message); }
 }
 function _paGetSaldoPeriodo(empId, excluirCanjeId) {
   var empresa = PA.empresa;
@@ -13187,7 +13231,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-28-A';
+var PA_VERSION = 'v2026-12-28-B';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
