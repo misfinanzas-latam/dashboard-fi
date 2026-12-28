@@ -2560,6 +2560,8 @@ function _paDeltaDocs(llaves) {
 var _PA_COLS_SELLO = { paHorasExtra:1, paCanjes:1, paIncapacidades:1, paVacaciones:1, paAccionesPersonal:1 };
 function _paSelloPorEscritura(col, ref, data, esDelete) {
   var llave = _paLlaveDoc(ref);
+  // Lo guardado en este teléfono (historial, incapacidades) se descarta al haber un cambio propio
+  try { Object.keys(localStorage).forEach(function(k){ if (/^pa_(hist_|inc_act_)/.test(k)) localStorage.removeItem(k); }); } catch(e) {}
   if (_PA_COLS_SELLO[col]) {
     _paSelloMarcar('c_' + col, llave);
     if (data && typeof data === 'object' && data.empleadoId) { _paSelloMarcar('e_' + data.empleadoId, llave); return; }
@@ -4028,9 +4030,13 @@ function paGuardarIncapacidad() {
 function _cargarIncapacidades() {
   if (!paDb || !PA.empleado) return;
   var hoy = paHoy();
+  var _ki = 'pa_inc_act_' + PA.empleado.id, _ci = null;
+  try { _ci = JSON.parse(localStorage.getItem(_ki) || 'null'); } catch(e) {}
+  if (_ci && Date.now() - _ci.t < 6*3600000) { PA._incapacidades = _ci.L.filter(function(r){ return !r.fechaFin || r.fechaFin >= hoy; }); return; }
   paDb.collection('paIncapacidades')
     .where('empleadoId', '==', PA.empleado.id)
     .get().then(function(snap) {
+      setTimeout(function(){ try { localStorage.setItem(_ki, JSON.stringify({ t: Date.now(), L: PA._incapacidades || [] })); } catch(e) {} }, 0);
       PA._incapacidades = [];
       snap.forEach(function(d) {
         var r = Object.assign({ id: d.id }, d.data());
@@ -6381,6 +6387,18 @@ function paHistTab(tab) {
   paLoadHistorial();
 }
 
+function localDateSV(ts) { var d = new Date(new Date(ts).toLocaleString('en-US', { timeZone:'America/El_Salvador' })); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function _paHistRango() {
+  var d = (document.getElementById('histD') || {}).value, h = (document.getElementById('histH') || {}).value;
+  if (!d || !h || d > h) { paToast('Revisa las fechas', true); return; }
+  PA.histDesde = d; PA.histHasta = h; paLoadHistorial();
+}
+function _paHistMes(n) {
+  var b = new Date((PA.histDesde || paHoy()) + 'T12:00:00'); b.setDate(1); b.setMonth(b.getMonth() + n);
+  var f = function(x){ return x.getFullYear() + '-' + String(x.getMonth()+1).padStart(2,'0') + '-' + String(x.getDate()).padStart(2,'0'); };
+  var fin = new Date(b.getFullYear(), b.getMonth() + 1, 0, 12);
+  PA.histDesde = f(b); PA.histHasta = f(fin); paLoadHistorial();
+}
 function paLoadHistorial() {
   var content = document.getElementById('histContent');
   if (!content || !PA.empleado) return;
@@ -6389,23 +6407,43 @@ function paLoadHistorial() {
   var tab = PA.histTab;
   var col = { marc: 'paMarcaciones', extra: 'paHorasExtra', canje: 'paCanjes', vac: 'paVacaciones', inc: 'paIncapacidades' }[tab];
   
-  // Marcaciones: solo los últimos 45 días (la vista muestra 30 fechas). Antes leía todo el historial.
+  // Rango del historial: por defecto los últimos 30 días; el empleado puede pedir otro mes o fechas
+  if (!PA.histDesde) { PA.histHasta = paHoy(); PA.histDesde = _paFechaMasDias(paHoy(), -30); }
+  var _D = PA.histDesde, _H = PA.histHasta;
+  var _barra = document.getElementById('histRango');
+  if (!_barra) { _barra = document.createElement('div'); _barra.id = 'histRango'; content.parentNode.insertBefore(_barra, content); }
+  _barra.innerHTML = '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px;font-size:13px">'
+    + '<span>Del</span><input type="date" id="histD" value="' + _D + '" style="padding:6px;border-radius:8px;border:1px solid var(--border);font-size:14px">'
+    + '<span>al</span><input type="date" id="histH" value="' + _H + '" style="padding:6px;border-radius:8px;border:1px solid var(--border);font-size:14px">'
+    + '<button onclick="_paHistRango()" style="padding:7px 12px;border:none;border-radius:8px;background:#0969da;color:#fff;font-weight:700">Ver</button>'
+    + '<button onclick="_paHistMes(-1)" style="padding:7px 10px;border:none;border-radius:8px;background:rgba(127,127,127,.15)">◀ Mes anterior</button>'
+    + '<button onclick="PA.histDesde=null;paLoadHistorial()" style="padding:7px 10px;border:none;border-radius:8px;background:rgba(127,127,127,.15)">Últimos 30 días</button></div>';
   var _qh;
-  if (tab === 'marc') { var _dh = new Date(paHoy() + 'T12:00:00'); _dh.setDate(_dh.getDate() - 45);
-    _qh = _paMarcEmp(PA.empleado.id, _dh.getFullYear() + '-' + String(_dh.getMonth()+1).padStart(2,'0') + '-' + String(_dh.getDate()).padStart(2,'0')); }
-  else _qh = paDb.collection(col).where('empresa', '==', PA.empresa).where('empleadoId', '==', PA.empleado.id).get();
+  if (tab === 'marc') _qh = _paMarcEmp(PA.empleado.id, _D, _H);
+  else {
+    // Las demás listas se guardan 6 h en el teléfono; el rango se filtra aquí sin volver a leer
+    var _kh = 'pa_hist_' + tab + '_' + PA.empleado.id, _ch = null;
+    try { _ch = JSON.parse(localStorage.getItem(_kh) || 'null'); } catch(e) {}
+    _qh = (_ch && Date.now() - _ch.t < 6*3600000) ? Promise.resolve({ forEach:function(f){ _ch.L.forEach(function(x){ f({ id:x.id, data:function(){ return x; } }); }); } })
+      : paDb.collection(col).where('empresa', '==', PA.empresa).where('empleadoId', '==', PA.empleado.id).get().then(function(sn){
+          var L = []; sn.forEach(function(d){ var x = d.data(); x.id = d.id; if (x.ts && x.ts.toMillis) x.ts = x.ts.toMillis(); else if (x.ts && x.ts.seconds) x.ts = x.ts.seconds * 1000; L.push(x); });
+          try { localStorage.setItem(_kh, JSON.stringify({ t: Date.now(), L: L })); } catch(e) {}
+          return { forEach:function(f){ L.forEach(function(x){ f({ id:x.id, data:function(){ return x; } }); }); } };
+        });
+  }
   _qh.then(function(snap) {
       var docs = [];
+      var _enRango = function(r){ var f = r.fecha || r.fechaInicio || r.fechaLibre || r.fechaSolicitud || (r.ts ? localDateSV(r.ts) : ''); return !f || (f >= _D && f <= _H); };
       snap.forEach(function(d){
         var r=Object.assign({id:d.id}, d.data());
         if(r.ts&&typeof r.ts==='object'&&r.ts.toMillis) r.ts=r.ts.toMillis();
         else if(r.ts&&r.ts.seconds) r.ts=r.ts.seconds*1000+Math.round((r.ts.nanoseconds||0)/1e6);
-        docs.push(r);
+        if (_enRango(r)) docs.push(r);
       });
       docs.sort(function(a,b){ return (b.ts||0) - (a.ts||0); });
       
       if (!docs.length) {
-        content.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">Sin registros aún.</div>';
+        content.innerHTML = '<div style="text-align:center;padding:40px;color:var(--muted)">Sin registros del ' + _D + ' al ' + _H + '.</div>';
         return;
       }
       
@@ -6419,7 +6457,7 @@ function paLoadHistorial() {
           if (!byDate[f]) byDate[f] = [];
           byDate[f].push(d);
         });
-        Object.keys(byDate).sort().reverse().slice(0, 30).forEach(function(fecha) {
+        Object.keys(byDate).sort().reverse().slice(0, 400).forEach(function(fecha) {
           var items = byDate[fecha];
           var dStr = new Date(fecha + 'T12:00:00').toLocaleDateString('es-SV', {weekday:'short', day:'numeric', month:'short'});
           html += '<div class="hist-item"><div class="hist-header"><div class="hist-date">' + dStr.toUpperCase() + '</div></div>';
@@ -6464,7 +6502,7 @@ function paLoadHistorial() {
           // hasta que haya una aprobacion explicita, y nunca si se
           // rechazaron (mismo criterio que el panel principal).
           .filter(function(d){ return d.estado!=='pendiente_aprobacion_admin' && d.estado!=='rechazado_admin'; })
-          .slice(0, 30).forEach(function(d) {
+          .slice(0, 400).forEach(function(d) {
             var fechaMostrar = d.fechaInicio || d.fechaLibre || '';
             var horasMostrar = (d.horasCanje!=null ? d.horasCanje : d.horasLibres);
             html += '<div class="hist-item">'
@@ -6477,7 +6515,7 @@ function paLoadHistorial() {
       }
       
       if (tab === 'vac') {
-        docs.slice(0, 30).forEach(function(d) {
+        docs.slice(0, 400).forEach(function(d) {
           var estados = { pendiente: '⏳ Pendiente', aprobado: '✅ Aprobado', aprobada: '✅ Aprobada', rechazado: '❌ Rechazado', rechazada: '❌ Rechazada' };
           html += '<div class="hist-item">'
             + '<div class="hist-header"><div class="hist-date">'+d.fechaInicio+' → '+d.fechaFin+'</div></div>'
@@ -13149,7 +13187,7 @@ function paEditarEmp(empId) {
 // ══════════════════════════════════════════════════════
 // ── Sistema de actualización automática ──────────────────────
 // CAMBIAR ESTE STRING EN CADA NUEVO DEPLOY para forzar actualización
-var PA_VERSION = 'v2026-12-23-D';
+var PA_VERSION = 'v2026-12-28-A';
 // ── Logger condicional (PA_DEBUG=true en ?debug=1) ──────────────
 var PA_DEBUG = (typeof window !== 'undefined' && window.location &&
   window.location.search.indexOf('debug=1') >= 0);
